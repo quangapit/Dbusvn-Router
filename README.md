@@ -9,7 +9,6 @@
 [![Go](https://img.shields.io/badge/Go-1.27.5+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white)](https://svelte.dev/)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-0f766e?style=flat-square&logo=linux&logoColor=white)](#quick-start)
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20Relay-F38020?style=flat-square&logo=cloudflare&logoColor=white)](#cloudflare-workers-relay)
 
 </div>
 
