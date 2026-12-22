@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"dbusvn/router/internal/clientconfig"
 	"dbusvn/router/internal/constants"
 	"dbusvn/router/internal/db"
@@ -17,7 +18,6 @@ import (
 	"dbusvn/router/internal/middleware"
 	"dbusvn/router/internal/shutdown"
 	"dbusvn/router/web"
-	"context"
 	json "encoding/json/v2"
 	"github.com/go-chi/chi/v5"
 	"net/http"
@@ -273,9 +273,15 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		dashH.SemanticCache = versionH.SemanticCache
 		dashH.Resilience = versionH.Resilience
 	}
-	// Operator-supplied dashboard assets (the white-label logo). Behind the
-	// same page gate as /dashboard/*, so an install that requires a login does
-	// not serve its branding to an anonymous caller.
+	// The uploaded login logo is shown before authentication, so its fixed
+	// public paths are not behind the dashboard page gate. The sidebar logo and
+	// tray icon remain in the protected group below.
+	for _, ext := range []string{".png", ".svg", ".webp", ".jpg", ".jpeg"} {
+		r.Get("/uploads/login-logo"+ext, dashH.HandleServeUploads)
+	}
+	// Operator-supplied dashboard assets (the white-label logo and tray icon).
+	// Behind the same page gate as /dashboard/*, so an install that requires a
+	// login does not serve these branding assets to an anonymous caller.
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireDashboardPage(repo))
 		r.Get("/uploads/*", dashH.HandleServeUploads)

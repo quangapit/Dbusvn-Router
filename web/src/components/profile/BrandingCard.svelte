@@ -18,6 +18,12 @@
   let isUploadingLogo = $state(false)
   let logoUploadError = $state('')
   let logoFileInput = $state<HTMLInputElement | null>(null)
+  let isUploadingLoginLogo = $state(false)
+  let loginLogoUploadError = $state('')
+  let loginLogoFileInput = $state<HTMLInputElement | null>(null)
+  let isUploadingTrayIcon = $state(false)
+  let trayIconUploadError = $state('')
+  let trayIconFileInput = $state<HTMLInputElement | null>(null)
 
   /** Uploads the white-label logo and adopts the URL the gateway stored it
       under. The upload writes appLogoUrl on the server, so the field is
@@ -26,8 +32,8 @@
     isUploadingLogo = true
     logoUploadError = ''
     try {
-      const res = await api.uploadLogo(file)
-      appLogoUrl = res.appLogoUrl
+      const res = await api.uploadLogo(file, 'logo')
+      appLogoUrl = res.appLogoUrl || res.url || ''
       onRefresh?.()
     } catch (err) {
       logoUploadError = err instanceof Error ? err.message : String(err)
@@ -35,14 +41,52 @@
       isUploadingLogo = false
     }
   }
+  async function uploadLoginLogoFile(file: File) {
+    isUploadingLoginLogo = true
+    loginLogoUploadError = ''
+    try {
+      const res = await api.uploadLogo(file, 'loginLogo')
+      loginLogo = res.loginLogo || res.url || ''
+      onRefresh?.()
+    } catch (err) {
+      loginLogoUploadError = err instanceof Error ? err.message : String(err)
+    } finally {
+      isUploadingLoginLogo = false
+    }
+  }
+  async function uploadTrayIconFile(file: File) {
+    isUploadingTrayIcon = true
+    trayIconUploadError = ''
+    try {
+      const res = await api.uploadLogo(file, 'trayIcon')
+      trayIcon = res.trayIcon || res.url || ''
+      onRefresh?.()
+    } catch (err) {
+      trayIconUploadError = err instanceof Error ? err.message : String(err)
+    } finally {
+      isUploadingTrayIcon = false
+    }
+  }
   /** Reads the picked file off the input and clears it afterwards, so choosing
       the same file twice in a row fires change again. The File is captured
       before the reset: clearing the input drops its files list. */
-  function handleLogoFileSelected(e: Event) {
+  function selectedFile(e: Event): File | null {
     const input = e.target as HTMLInputElement
-    const file = input.files?.[0]
+    const file = input.files?.[0] ?? null
     input.value = ''
+    return file
+  }
+  function handleLogoFileSelected(e: Event) {
+    const file = selectedFile(e)
     if (file) uploadLogoFile(file)
+  }
+  function handleLoginLogoFileSelected(e: Event) {
+    const file = selectedFile(e)
+    if (file) uploadLoginLogoFile(file)
+  }
+  function handleTrayIconFileSelected(e: Event) {
+    const file = selectedFile(e)
+    if (file) uploadTrayIconFile(file)
   }
 
   let {
@@ -128,6 +172,34 @@
         <Input bind:value={loginLogo} placeholder="https://example.com/login-logo.png" />
         <span class="text-[11px] text-text-subtle">An HTTPS URL, or a local absolute path such as /login-logo.png</span>
       </label>
+      <div class="flex items-center gap-2">
+        <input
+          type="file"
+          accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
+          bind:this={loginLogoFileInput}
+          onchange={handleLoginLogoFileSelected}
+          class="hidden"
+        />
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2 text-xs font-medium text-text-main transition-colors hover:border-brand-500/40 disabled:opacity-50"
+          disabled={isUploadingLoginLogo}
+          onclick={() => loginLogoFileInput?.click()}
+        >
+          <Upload class="h-3.5 w-3.5" />
+          {isUploadingLoginLogo ? 'Uploading…' : 'Upload image'}
+        </button>
+        <span class="text-[11px] text-text-subtle">PNG, SVG, WebP or JPEG · max 2 MB</span>
+      </div>
+      {#if loginLogoUploadError}
+        <p class="text-[11px] font-medium text-error">{loginLogoUploadError}</p>
+      {/if}
+      {#if loginLogo}
+        <div class="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
+          <img src={loginLogo} alt="Login logo preview" class="h-10 w-10 rounded object-contain" />
+          <span class="text-xs text-text-muted">Preview</span>
+        </div>
+      {/if}
       <label class="block space-y-1">
         <span class="text-xs font-medium text-text-main">Tray app name</span>
         <Input bind:value={trayAppName} placeholder="Dbusvn Router" />
@@ -138,4 +210,32 @@
         <Input bind:value={trayIcon} placeholder="https://example.com/tray-icon.ico" />
         <span class="text-[11px] text-text-subtle">An HTTPS URL for the tray companion icon (.ico, .png).</span>
       </label>
+      <div class="flex items-center gap-2">
+        <input
+          type="file"
+          accept=".png,.svg,.webp,.jpg,.jpeg,.ico,image/png,image/svg+xml,image/webp,image/jpeg,image/x-icon,image/vnd.microsoft.icon"
+          bind:this={trayIconFileInput}
+          onchange={handleTrayIconFileSelected}
+          class="hidden"
+        />
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2 text-xs font-medium text-text-main transition-colors hover:border-brand-500/40 disabled:opacity-50"
+          disabled={isUploadingTrayIcon}
+          onclick={() => trayIconFileInput?.click()}
+        >
+          <Upload class="h-3.5 w-3.5" />
+          {isUploadingTrayIcon ? 'Uploading…' : 'Upload image'}
+        </button>
+        <span class="text-[11px] text-text-subtle">PNG, SVG, WebP, JPEG or ICO · max 2 MB</span>
+      </div>
+      {#if trayIconUploadError}
+        <p class="text-[11px] font-medium text-error">{trayIconUploadError}</p>
+      {/if}
+      {#if trayIcon}
+        <div class="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
+          <img src={trayIcon} alt="Tray icon preview" class="h-10 w-10 rounded object-contain" />
+          <span class="text-xs text-text-muted">Preview</span>
+        </div>
+      {/if}
     </Card>

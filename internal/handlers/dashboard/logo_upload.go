@@ -12,10 +12,10 @@ import (
 	"dbusvn/router/internal/handlerutil"
 )
 
-// The white-label logo is the one dashboard asset an operator supplies as a
-// file rather than as a URL. It lands under DATA_DIR/uploads and is served
+// The white-label assets are the dashboard files an operator supplies as a
+// file rather than as a URL. They land under DATA_DIR/uploads and are served
 // back from /uploads, so a gateway with no public host still gets a branded
-// sidebar: the <img> points at the gateway itself.
+// sidebar and login screen: the <img> points at the gateway itself.
 const (
 	// logoUploadField is the multipart field name the dashboard posts.
 	logoUploadField = "file"
@@ -47,9 +47,97 @@ var logoExtensions = map[string]string{
 	".jpeg": "image/jpeg",
 }
 
-// logoDir returns the directory holding the uploaded logo, creating it on
-// first use. It lives beside db/ and run/ under the same resolved data dir, so
-// a deployment that moves DATA_DIR moves its logo with it.
+// trayIconExtensions adds ICO for the Windows tray companion, which also
+// accepts PNG/SVG/WebP/JPEG through the same tray icon URL setting.
+var trayIconExtensions = map[string]string{
+	".png":  "image/png",
+	".svg":  "image/svg+xml",
+	".webp": "image/webp",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".ico":  "image/x-icon",
+}
+
+type brandingAssetSpec struct {
+	base         string
+	settingKey   string
+	responseKey  string
+	label        string
+	extensions   map[string]string
+	allowedTypes string
+}
+
+// brandingAssets lists the fixed slots an operator may upload. The slot names
+// are fixed rather than derived from the client filename so an upload can never
+// address a file outside DATA_DIR/uploads.
+var brandingAssets = map[string]brandingAssetSpec{
+	"logo": {
+		base:         "logo",
+		settingKey:   appLogoUrlSettingKey,
+		responseKey:  "appLogoUrl",
+		label:        "logo",
+		extensions:   logoExtensions,
+		allowedTypes: "PNG, SVG, WebP or JPEG",
+	},
+	"loginLogo": {
+		base:         "login-logo",
+		settingKey:   loginLogoSettingKey,
+		responseKey:  "loginLogo",
+		label:        "login logo",
+		extensions:   logoExtensions,
+		allowedTypes: "PNG, SVG, WebP or JPEG",
+	},
+	"trayIcon": {
+		base:         "tray-icon",
+		settingKey:   trayIconSettingKey,
+		responseKey:  "trayIcon",
+		label:        "tray icon",
+		extensions:   trayIconExtensions,
+		allowedTypes: "PNG, SVG, WebP, JPEG or ICO",
+	},
+}
+
+func brandingAssetForTarget(target string) (brandingAssetSpec, bool) {
+	switch strings.TrimSpace(target) {
+	case "", "logo", "appLogoUrl":
+		return brandingAssets["logo"], true
+	case "loginLogo", "login-logo", "login_logo":
+		return brandingAssets["loginLogo"], true
+	case "trayIcon", "tray-icon", "tray_icon":
+		return brandingAssets["trayIcon"], true
+	default:
+		return brandingAssetSpec{}, false
+	}
+}
+
+// brandingAssetForPath validates a stored/public URL path and returns the
+// matching slot and fixed filename. A path containing another slash after
+// /uploads/ is rejected so a hand-edited setting cannot escape the directory.
+func brandingAssetForPath(path string) (brandingAssetSpec, string, bool) {
+	prefix := "/" + uploadsDirName + "/"
+	if !strings.HasPrefix(path, prefix) {
+		return brandingAssetSpec{}, "", false
+	}
+	name := strings.TrimPrefix(path, prefix)
+	if name == "" || strings.ContainsAny(name, "/\\") {
+		return brandingAssetSpec{}, "", false
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	stem := strings.TrimSuffix(name, filepath.Ext(name))
+	for _, spec := range brandingAssets {
+		if spec.base != stem {
+			continue
+		}
+		if _, ok := spec.extensions[ext]; ok {
+			return spec, spec.base + ext, true
+		}
+	}
+	return brandingAssetSpec{}, "", false
+}
+
+// logoDir returns the directory holding uploaded branding assets, creating it
+// on first use. It lives beside db/ and run/ under the same resolved data dir,
+// so a deployment that moves DATA_DIR moves its assets with it.
 func logoDir() (string, error) {
 	dir := filepath.Join(config.ResolveDataDir(), uploadsDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -58,20 +146,19 @@ func logoDir() (string, error) {
 	return dir, nil
 }
 
-// logoFileName is the single stored name for the logo, derived from the
-// extension the upload actually carries. A fixed name means replacing the logo
-// overwrites the previous asset instead of leaving a stale file behind, and it
-// means appLogoUrl never accumulates a new value per upload.
+// logoFileName is the single stored name for the default logo, derived from
+// the extension the upload actually carries. A fixed name means replacing the
+// logo overwrites the previous asset instead of leaving a stale file behind.
 func logoFileName(ext string) string {
 	return "logo" + ext
 }
 
 // HandleUploadLogo handles POST /api/settings/logo.
 //
-// The body is multipart/form-data with a single "file" field. On success the
-// stored appLogoUrl is rewritten to the path this gateway serves the file from
-// (/uploads/logo.<ext>), so the sidebar picks the new logo up on its next
-// settings read without the operator copying a URL anywhere.
+// The body is multipart/form-data with a "file" field and an optional "target"
+// field: empty/"logo" updates appLogoUrl, "loginLogo" updates loginLogo and
+// "trayIcon" updates trayIcon. On success the stored setting is rewritten to
+// the path this gateway serves the file from (/uploads/<slot>.<ext>).
 //
 // The extension is taken from the uploaded filename, but the stored name is
 // not: the client's filename is never used as a path component, so a filename
@@ -92,6 +179,16 @@ func (h *DashboardHandler) HandleUploadLogo(w http.ResponseWriter, r *http.Reque
 		}
 	}()
 
+	target := strings.TrimSpace(r.FormValue("target"))
+	if target == "" {
+		target = strings.TrimSpace(r.URL.Query().Get("target"))
+	}
+	spec, ok := brandingAssetForTarget(target)
+	if !ok {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "unknown upload target")
+		return
+	}
+
 	file, header, err := r.FormFile(logoUploadField)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing '"+logoUploadField+"' field in multipart form")
@@ -100,13 +197,13 @@ func (h *DashboardHandler) HandleUploadLogo(w http.ResponseWriter, r *http.Reque
 	defer func() { _ = file.Close() }()
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
-	mediaType, ok := logoExtensions[ext]
+	mediaType, ok := spec.extensions[ext]
 	if !ok {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "logo must be a PNG, SVG, WebP or JPEG image")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, spec.label+" must be a "+spec.allowedTypes+" image")
 		return
 	}
 	if header.Size > logoMaxBytes {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "logo must be 2 MB or smaller")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, spec.label+" must be 2 MB or smaller")
 		return
 	}
 
@@ -117,11 +214,11 @@ func (h *DashboardHandler) HandleUploadLogo(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Stage in a temporary file and persist the settings update before replacing
-	// the live asset so a failed write or DB error leaves the existing logo intact.
+	// the live asset so a failed write or DB error leaves the existing asset intact.
 	limited := io.LimitReader(file, logoMaxBytes+1)
-	tmp, err := os.CreateTemp(dir, ".logo-upload-*")
+	tmp, err := os.CreateTemp(dir, "."+spec.base+"-upload-*")
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to create the logo file: "+err.Error())
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to create the image file: "+err.Error())
 		return
 	}
 	tmpName := tmp.Name()
@@ -131,49 +228,46 @@ func (h *DashboardHandler) HandleUploadLogo(w http.ResponseWriter, r *http.Reque
 	}()
 	if copyErr != nil {
 		_ = os.Remove(tmpName)
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to write the logo file: "+copyErr.Error())
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to write the image file: "+copyErr.Error())
 		return
 	}
 	if written > logoMaxBytes {
 		_ = os.Remove(tmpName)
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "logo must be 2 MB or smaller")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, spec.label+" must be 2 MB or smaller")
 		return
 	}
 
-	logoURL := "/" + uploadsDirName + "/" + logoFileName(ext)
-	updates := map[string]any{appLogoUrlSettingKey: logoURL}
+	fileName := spec.base + ext
+	assetURL := "/" + uploadsDirName + "/" + fileName
+	updates := map[string]any{spec.settingKey: assetURL}
 	if err := h.Repo.UpdateSettingsRaw(updates); err != nil {
 		_ = os.Remove(tmpName)
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to save the logo setting: "+err.Error())
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to save the branding setting: "+err.Error())
 		return
 	}
-	if err := os.Rename(tmpName, filepath.Join(dir, logoFileName(ext))); err != nil {
+	if err := os.Rename(tmpName, filepath.Join(dir, fileName)); err != nil {
 		_ = os.Remove(tmpName)
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to finalize the logo file: "+err.Error())
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to finalize the image file: "+err.Error())
 		return
 	}
-	for staleExt := range logoExtensions {
+	for staleExt := range spec.extensions {
 		if staleExt == ext {
 			continue
 		}
-		_ = os.Remove(filepath.Join(dir, logoFileName(staleExt)))
+		_ = os.Remove(filepath.Join(dir, spec.base+staleExt))
 	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"status":     "ok",
-		"appLogoUrl": logoURL,
-		"mediaType":  mediaType,
-		"bytes":      written,
+		"status":         "ok",
+		spec.responseKey: assetURL,
+		"url":            assetURL,
+		"mediaType":      mediaType,
+		"bytes":          written,
 	})
 }
 
 // logoClearedByUpdate reports whether this settings write clears appLogoUrl,
 // and if so which stored path is being replaced.
-//
-// The previous value is read from the stored row rather than from the payload:
-// the payload carries the new value only, and the file to remove is the one the
-// old value pointed at. A write that does not touch appLogoUrl — or that sets it
-// to a non-empty value, as the upload handler does — clears nothing.
 func logoClearedByUpdate(h *DashboardHandler, updates map[string]any) (string, bool) {
 	value, ok := updates[appLogoUrlSettingKey]
 	if !ok {
@@ -194,20 +288,14 @@ func logoClearedByUpdate(h *DashboardHandler, updates map[string]any) (string, b
 	return previous, true
 }
 
-// isUploadedLogoPath reports whether a stored appLogoUrl names an asset this
-// gateway uploaded, as opposed to a remote URL or a path the operator serves
-// themselves. Only an uploaded asset is removed: an operator who pointed the
-// setting at their own file keeps that file when they clear the field.
+// isUploadedLogoPath reports whether a stored branding value names an asset
+// this gateway uploaded, as opposed to a remote URL or a path the operator
+// serves themselves.
 func isUploadedLogoPath(value string) bool {
 	return strings.HasPrefix(value, "/"+uploadsDirName+"/")
 }
 
 // removeUploadedLogo deletes the stored logo file for an uploaded path.
-//
-// The name is rebuilt from the extension rather than taken from the stored
-// value, so a path that survived a hand edit cannot address a file outside the
-// uploads directory. A missing file is not an error: the setting and the file
-// are allowed to disagree, and the write has already succeeded.
 func removeUploadedLogo(logoURL string) {
 	if !isUploadedLogoPath(logoURL) {
 		return
@@ -223,29 +311,63 @@ func removeUploadedLogo(logoURL string) {
 	_ = os.Remove(filepath.Join(dir, logoFileName(ext)))
 }
 
+// clearedBrandingAssetsByUpdate returns uploaded asset paths whose settings
+// are being cleared by this update. Only files this gateway uploaded are
+// removed; a remote URL or operator-owned local path is left untouched.
+func clearedBrandingAssetsByUpdate(h *DashboardHandler, updates map[string]any) []string {
+	raw, err := h.Repo.GetSettingsRaw()
+	if err != nil || raw == nil {
+		return nil
+	}
+	var paths []string
+	for _, spec := range brandingAssets {
+		value, ok := updates[spec.settingKey]
+		if !ok {
+			continue
+		}
+		next, _ := value.(string)
+		if strings.TrimSpace(next) != "" {
+			continue
+		}
+		previous, _ := raw[spec.settingKey].(string)
+		if _, _, valid := brandingAssetForPath(previous); valid {
+			paths = append(paths, previous)
+		}
+	}
+	return paths
+}
+
+// removeUploadedBrandingAsset deletes a stored uploaded asset. The filename is
+// rebuilt from the validated slot and extension rather than taken raw from the
+// stored value.
+func removeUploadedBrandingAsset(assetPath string) {
+	_, fileName, ok := brandingAssetForPath(assetPath)
+	if !ok {
+		return
+	}
+	dir, err := logoDir()
+	if err != nil {
+		return
+	}
+	_ = os.Remove(filepath.Join(dir, fileName))
+}
+
 // HandleServeUploads handles GET /uploads/*.
 //
 // It serves operator-supplied dashboard assets from DATA_DIR/uploads. The
-// route is mounted behind the same dashboard gate as /dashboard/*, so an
-// install that requires a login does not expose its branding assets to an
-// anonymous caller.
+// default logo and tray icon are mounted behind the dashboard page gate; the
+// login logo has a public route because it must display before authentication.
 //
-// Only the fixed logo name is served. A request for any other path is answered
-// 404 rather than being resolved against the directory: the upload slot holds
-// one asset, and a wildcard serve would turn this into a general file reader
-// for whatever else an operator happens to keep under DATA_DIR.
+// Only the fixed branding slot filenames are served. A request for any other
+// path is answered 404 rather than being resolved against the directory.
 func (h *DashboardHandler) HandleServeUploads(w http.ResponseWriter, r *http.Request) {
-	ext := strings.ToLower(filepath.Ext(r.URL.Path))
-	mediaType, ok := logoExtensions[ext]
+	spec, name, ok := brandingAssetForPath(r.URL.Path)
 	if !ok {
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "not found")
 		return
 	}
-	name := logoFileName(ext)
-	if filepath.Base(r.URL.Path) != name {
-		handlerutil.WriteJSONError(w, http.StatusNotFound, "not found")
-		return
-	}
+	ext := strings.ToLower(filepath.Ext(name))
+	mediaType := spec.extensions[ext]
 
 	dir, err := logoDir()
 	if err != nil {
@@ -270,10 +392,8 @@ func (h *DashboardHandler) HandleServeUploads(w http.ResponseWriter, r *http.Req
 	}
 
 	w.Header().Set("Content-Type", mediaType)
-	// The logo is replaced in place under a name that never changes, so a
-	// cached copy would outlive the asset it was fetched for. A short
-	// must-revalidate keeps the sidebar's logo honest without forcing a
-	// re-fetch on every navigation.
+	// Assets are replaced in place under a name that never changes, so a cached
+	// copy would outlive the asset it was fetched for.
 	w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if mediaType == "image/svg+xml" {

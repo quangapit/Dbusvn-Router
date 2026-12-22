@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.3",
+  "latestVersion": "1.0.4",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.3 — removed the Install App item from the account menu."
+  "releaseNotes": "Dbusvn Router 1.0.4 — added image upload for Login logo URL and Tray icon URL in White-label branding."
 }

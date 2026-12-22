@@ -223,13 +223,13 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
-	previousLogo, clearLogo := logoClearedByUpdate(h, updates)
+	clearedBrandingAssets := clearedBrandingAssetsByUpdate(h, updates)
 	if err := h.Repo.UpdateSettingsRaw(updates); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if clearLogo {
-		removeUploadedLogo(previousLogo)
+	for _, asset := range clearedBrandingAssets {
+		removeUploadedBrandingAsset(asset)
 	}
 
 	// Re-read the lifetime after the write so the operator's own cookie adopts

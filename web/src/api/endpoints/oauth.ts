@@ -332,10 +332,20 @@ const oauthEndpoints = {
    * set `application/json` here would override it and leave the server
    * parsing a multipart body as JSON.
    */
-  uploadLogo: async (file: File): Promise<{ status: string; appLogoUrl: string }> => {
+  uploadLogo: async (
+    file: File,
+    target: 'logo' | 'loginLogo' | 'trayIcon' = 'logo'
+  ): Promise<{
+    status: string
+    appLogoUrl?: string
+    loginLogo?: string
+    trayIcon?: string
+    url?: string
+  }> => {
     const token = getStoredAPIKey()
     const body = new FormData()
     body.append('file', file)
+    body.append('target', target)
     const res = await fetch('/api/settings/logo', {
       method: 'POST',
       ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
