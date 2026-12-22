@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.7",
+  "latestVersion": "1.0.8",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.7 — replaced remaining old 9router app icons (favicon.ico, PWA PNG icons, tray.ico) with the Dbusvn Router jade D logo and versioned icon URLs."
+  "releaseNotes": "Dbusvn Router 1.0.8 — uploaded Tray icon now works: applied as browser/app favicon, served publicly for the local tray companion, converted PNG/JPEG to ICO for Windows tray, and refreshed automatically every 5 seconds. Tray icon upload accepts PNG, JPEG and ICO."
 }
