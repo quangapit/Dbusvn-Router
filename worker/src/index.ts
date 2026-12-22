@@ -13,7 +13,7 @@ import {
   streamOpenAIToAnthropic,
 } from './translate'
 
-const ROUTER_VERSION = '1.0.2'
+const ROUTER_VERSION = '1.0.3'
 
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',

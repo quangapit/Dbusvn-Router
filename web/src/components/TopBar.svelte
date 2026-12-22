@@ -6,7 +6,6 @@
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import { type ActiveTab } from '../lib/router'
-  import { promptInstall, subscribeInstallPrompt } from '../lib/pwa'
   import { getLang, toggleLang } from '../lib/i18n'
 
   let {
@@ -36,7 +35,6 @@
   let isChangelogOpen = $state(false)
   let isLogoutNoticeOpen = $state(false)
   let logoutNoticeButton: HTMLButtonElement | undefined = $state()
-  let canInstall = $state(false)
   let language = $state(getLang())
 
   // Trust inbox (issue #2664): the bell polls the durable notification list;
@@ -93,11 +91,6 @@
     return () => clearInterval(timer)
   })
 
-  $effect(() => {
-    return subscribeInstallPrompt((available) => {
-      canInstall = available
-    })
-  })
   // Move focus into the dialog so keyboard and screen-reader users land on the
   // explanation rather than the menu trigger that opened it.
   $effect(() => {
@@ -366,12 +359,6 @@
       >
     </button>
     <Menu label="Account and display options" triggerIcon="account_circle" minWidth="15rem">
-      {#if canInstall}
-        <MenuItem label="Install App" icon="install_desktop" onSelect={promptInstall} />
-      {/if}
-
-      <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
       <MenuItem
         label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         icon={isDark ? 'light_mode' : 'dark_mode'}

@@ -87,7 +87,6 @@ const VI: Record<string, string> = {
   'Toggle menu': 'Bật/tắt menu',
   'Account and display options': 'Tùy chọn tài khoản và hiển thị',
   Donate: 'Ủng hộ',
-  'Install App': 'Cài đặt ứng dụng',
   'Switch to light mode': 'Chuyển sang chế độ sáng',
   'Switch to dark mode': 'Chuyển sang chế độ tối',
   'Change Log': 'Nhật ký thay đổi',

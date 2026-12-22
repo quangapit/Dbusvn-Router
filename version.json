@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.2",
+  "latestVersion": "1.0.3",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.2 — DBUSVN Memory privacy hardening: stores only technical knowledge and experience, never personal data, user profiles or secrets, with a non-negotiable policy that resists user prompt interference."
+  "releaseNotes": "Dbusvn Router 1.0.3 — removed the Install App item from the account menu."
 }
