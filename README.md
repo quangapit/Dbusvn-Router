@@ -151,41 +151,6 @@ Settings changed in the dashboard persist in SQLite.
 
 ---
 
-## Build from Source
-
-Requirements: Go 1.27.5+ and Bun 1.x.
-
-```bash
-# Build dashboard into web/dist
-cd web
-bun install --frozen-lockfile
-bun run build
-cd ..
-
-# Linux/macOS
-CGO_ENABLED=0 GOAMD64=v1 go build -o dbusvn-router ./cmd/dbusvn-router/
-
-# Windows cross-compile from Linux
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 GOAMD64=v1 \
-  go build -o dbusvn-router-windows-amd64.exe ./cmd/dbusvn-router/
-```
-
-`./build.sh` does the web build (when `web/dist` is absent) and builds `./dbusvn-router`.
-
----
-
-## Project Layout
-
-```text
-cmd/dbusvn-router/        CLI entry point and daemon commands
-cmd/dbusvn-router-tray/   Windows tray launcher
-internal/                 Go gateway (routing, providers, token savers, dashboard APIs, updater, tunnel)
-web/                      Svelte 5 dashboard embedded into the binary
-scripts/                  Build helpers (go-version.sh)
-```
-
----
-
 ## License
 
 MIT — see [LICENSE](LICENSE).
