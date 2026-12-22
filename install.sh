@@ -4,7 +4,6 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/quangapit/Dbusvn-Router/main/install.sh | bash
 #
-# Env overrides: VERSION (e.g. v1.9.2, default: latest; "exp" installs the
 # newest experimental pre-release), BINDIR (default: /usr/local/bin, falls
 # back to ~/.local/bin).
 set -euo pipefail
