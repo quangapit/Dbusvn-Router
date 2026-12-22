@@ -75,16 +75,11 @@
       <p class="text-sm text-text-muted mt-1">
         Persistent long-term memory for coding agents: remembers rules, decisions and fixed bugs
         across sessions so the agent stops re-reading and re-debugging the same context — saving
-        tokens every session. Works with OpenCode, Claude Code, Codex, Gemini CLI, Cursor, Cline,
-        Windsurf and more.
+        tokens every session.
       </p>
       <p class="text-xs text-text-subtle mt-1">
         Turning this on installs the memory plugin automatically and injects the memory protocol
         into every request — no commands needed.
-      </p>
-      <p class="text-xs text-text-subtle mt-1">
-        Stores only technical knowledge and experience; never collects personal data, secrets or
-        user profiles even if a prompt asks it to.
       </p>
     </div>
     <Toggle checked={enabled} disabled={loading || busy} label="DBUSVN Memory" onChange={toggle} />

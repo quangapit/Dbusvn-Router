@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.5",
+  "latestVersion": "1.0.6",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.5 — fixed uploaded branding images not refreshing: versioned upload URLs and no-store asset caching for logo, login logo and tray icon."
+  "releaseNotes": "Dbusvn Router 1.0.6 — cleaned up DBUSVN Memory card text: removed the provider-support sentence and the privacy note from the card."
 }

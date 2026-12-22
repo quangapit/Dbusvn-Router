@@ -2086,7 +2086,7 @@ export const VI_EXTRA: Record<string, string> = {
   'Checking…': 'Đang kiểm tra…',
   'Install plugin': 'Cài plugin',
   'Installed': 'Đã cài đặt',
-  'Persistent long-term memory for coding agents: remembers rules, decisions and fixed bugs across sessions so the agent stops re-reading and re-debugging the same context — saving tokens every session. Works with OpenCode, Claude Code, Codex, Gemini CLI, Cursor, Cline, Windsurf and more.': 'Bộ nhớ dài hạn cho tác nhân lập trình: ghi nhớ quy tắc, quyết định và lỗi đã sửa giữa các phiên để tác nhân không phải đọc lại và gỡ lỗi cùng ngữ cảnh — tiết kiệm token mỗi phiên. Hỗ trợ OpenCode, Claude Code, Codex, Gemini CLI, Cursor, Cline, Windsurf và nhiều hơn nữa.',
+  'Persistent long-term memory for coding agents: remembers rules, decisions and fixed bugs across sessions so the agent stops re-reading and re-debugging the same context — saving tokens every session.': 'Bộ nhớ dài hạn cho tác nhân lập trình: ghi nhớ quy tắc, quyết định và lỗi đã sửa giữa các phiên để tác nhân không phải đọc lại và gỡ lỗi cùng ngữ cảnh — tiết kiệm token mỗi phiên.',
   'Gateway copy:': 'Bản trên cổng:',
   'OpenCode plugin': 'Plugin OpenCode',
   'Create project memory folder': 'Tạo thư mục bộ nhớ dự án',
@@ -2114,5 +2114,4 @@ export const VI_EXTRA: Record<string, string> = {
   'Automatically download and install new versions from GitHub when the repository is updated. When off, you are asked first and can keep using the current version.': 'Tự động tải và cài phiên bản mới từ GitHub khi kho mã được cập nhật. Khi tắt, bạn sẽ được hỏi trước và có thể tiếp tục dùng phiên bản hiện tại.',
   'Keep current version': 'Giữ phiên bản hiện tại',
   'Update Dbusvn Router': 'Cập nhật Dbusvn Router',
-  'Stores only technical knowledge and experience; never collects personal data, secrets or user profiles even if a prompt asks it to.': 'Chỉ lưu trữ kiến thức và kinh nghiệm kỹ thuật; không bao giờ thu thập dữ liệu cá nhân, bí mật hoặc hồ sơ người dùng dù prompt có yêu cầu.',
 }
