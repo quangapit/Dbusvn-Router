@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.4",
+  "latestVersion": "1.0.5",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.4 — added image upload for Login logo URL and Tray icon URL in White-label branding."
+  "releaseNotes": "Dbusvn Router 1.0.5 — fixed uploaded branding images not refreshing: versioned upload URLs and no-store asset caching for logo, login logo and tray icon."
 }

@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
   import { getLang, toggleLang } from '../lib/i18n'
+  import { uploadAssetUrl } from '../lib/branding'
 
   let {
     onSuccess,
@@ -51,7 +52,7 @@
   let loginLogo = $state('')
   let appTagline = $state('')
   const displayBrandName = $derived(appName || 'Dbusvn Router')
-  const displayBrandLogo = $derived(loginLogo || '/favicon.svg')
+  const displayBrandLogo = $derived(loginLogo ? uploadAssetUrl(loginLogo) : '/favicon.svg')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {

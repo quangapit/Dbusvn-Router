@@ -3,6 +3,7 @@
   import Card from '../../lib/ui/Card.svelte'
   import Input from '../../lib/ui/Input.svelte'
   import { api } from '../../api/client'
+  import { uploadAssetUrl } from '../../lib/branding'
 
   interface Props {
     appName: string
@@ -149,7 +150,7 @@
       {/if}
       {#if appLogoUrl}
         <div class="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
-          <img src={appLogoUrl} alt="Logo preview" class="h-10 w-10 rounded object-contain" />
+          <img src={uploadAssetUrl(appLogoUrl)} alt="Logo preview" class="h-10 w-10 rounded object-contain" />
           <span class="text-xs text-text-muted">Preview</span>
         </div>
       {/if}
@@ -196,7 +197,7 @@
       {/if}
       {#if loginLogo}
         <div class="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
-          <img src={loginLogo} alt="Login logo preview" class="h-10 w-10 rounded object-contain" />
+          <img src={uploadAssetUrl(loginLogo)} alt="Login logo preview" class="h-10 w-10 rounded object-contain" />
           <span class="text-xs text-text-muted">Preview</span>
         </div>
       {/if}
@@ -234,7 +235,7 @@
       {/if}
       {#if trayIcon}
         <div class="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
-          <img src={trayIcon} alt="Tray icon preview" class="h-10 w-10 rounded object-contain" />
+          <img src={uploadAssetUrl(trayIcon)} alt="Tray icon preview" class="h-10 w-10 rounded object-contain" />
           <span class="text-xs text-text-muted">Preview</span>
         </div>
       {/if}

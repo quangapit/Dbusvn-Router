@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"dbusvn/router/internal/config"
 	"dbusvn/router/internal/handlerutil"
@@ -114,6 +116,9 @@ func brandingAssetForTarget(target string) (brandingAssetSpec, bool) {
 // matching slot and fixed filename. A path containing another slash after
 // /uploads/ is rejected so a hand-edited setting cannot escape the directory.
 func brandingAssetForPath(path string) (brandingAssetSpec, string, bool) {
+	if cut := strings.IndexAny(path, "?#"); cut >= 0 {
+		path = path[:cut]
+	}
 	prefix := "/" + uploadsDirName + "/"
 	if !strings.HasPrefix(path, prefix) {
 		return brandingAssetSpec{}, "", false
@@ -238,7 +243,11 @@ func (h *DashboardHandler) HandleUploadLogo(w http.ResponseWriter, r *http.Reque
 	}
 
 	fileName := spec.base + ext
-	assetURL := "/" + uploadsDirName + "/" + fileName
+	// The stored filename is fixed per slot, so a cache-busting version query
+	// makes every upload a distinct browser/edge URL. Without it a re-upload
+	// kept the same URL and a cached copy (Cloudflare Browser Cache TTL, or the
+	// browser's own cache) could keep showing the old image/broken file.
+	assetURL := "/" + uploadsDirName + "/" + fileName + "?v=" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	updates := map[string]any{spec.settingKey: assetURL}
 	if err := h.Repo.UpdateSettingsRaw(updates); err != nil {
 		_ = os.Remove(tmpName)
@@ -299,6 +308,9 @@ func isUploadedLogoPath(value string) bool {
 func removeUploadedLogo(logoURL string) {
 	if !isUploadedLogoPath(logoURL) {
 		return
+	}
+	if cut := strings.IndexAny(logoURL, "?#"); cut >= 0 {
+		logoURL = logoURL[:cut]
 	}
 	ext := strings.ToLower(filepath.Ext(logoURL))
 	if _, ok := logoExtensions[ext]; !ok {
@@ -392,9 +404,11 @@ func (h *DashboardHandler) HandleServeUploads(w http.ResponseWriter, r *http.Req
 	}
 
 	w.Header().Set("Content-Type", mediaType)
-	// Assets are replaced in place under a name that never changes, so a cached
-	// copy would outlive the asset it was fetched for.
-	w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+	// Uploaded assets are replaced in place under a fixed name. Never cache
+	// them: the version query on new uploads busts old URLs, and this keeps
+	// the URL itself from going stale when an operator reuses it.
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+	w.Header().Set("CDN-Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if mediaType == "image/svg+xml" {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")

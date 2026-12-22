@@ -10,6 +10,7 @@
     loadSidebarPrefs,
   } from '../lib/sidebarPrefs.svelte'
   import { pinnedNavEntries } from '../lib/navFavorites.svelte'
+  import { uploadAssetUrl } from '../lib/branding'
 
   export type { ActiveTab }
   let {
@@ -50,7 +51,7 @@
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || 'Dbusvn Router')
-  const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
+  const displayBrandLogo = $derived(brandLogo ? uploadAssetUrl(brandLogo) : '/favicon.svg')
   const INSTALL_CMD = 'dbusvn-router update'
   let copied = $state(false)
 
