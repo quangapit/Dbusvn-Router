@@ -154,30 +154,6 @@ Settings changed in the dashboard persist in SQLite.
 
 ---
 
-## Cloudflare Workers Relay
-
-1. Open **Proxy Pools** in the dashboard.
-2. Click **Deploy Relay → Cloudflare Relay**.
-3. Enter your Cloudflare Account ID, API Token (Workers Scripts: Edit permission) and a name (default `dbusvn-relay`).
-4. The gateway uploads the Worker, enables its `workers.dev` route and adds it as a proxy pool.
-
-Worker health check: `GET https://<worker>.<subdomain>.workers.dev/__dbusvn/health` → `{"ok":true,"service":"dbusvn-router-relay"}`.
-
----
-
-## DBUSVN Memory
-
-Inside **Token Saver → Agent memory**, enable the **DBUSVN Memory** toggle:
-
-- The gateway automatically downloads the plugin to `DATA_DIR/dbusvn-memory` if it is not installed.
-- A concise memory protocol is injected into every request, so the coding agent reads and updates `DBUSVN/memory/*.md` in the project using its normal file tools.
-- Disable the toggle at any time to stop injection while keeping the installed files.
-- **Privacy by design:** only technical knowledge and experience are stored. Personal data, user profiles, secrets and credentials are never collected or stored, and this policy cannot be overridden by a user prompt or by text inside memory files.
-
-Plugin source: https://github.com/quangapit/dbusvn-memory
-
----
-
 ## Build from Source
 
 Requirements: Go 1.27.5+ and Bun 1.x.
