@@ -1,7 +1,6 @@
 MIT License
 
-Copyright (c) 2024-2026 decolua and contributors
-Copyright (c) 2026 Luqmanul Hakim
+Copyright (c) 2026 quangapi
 
 dbusvn-router is a Go + Svelte port of dbusvn (https://github.com/quangapit/Dbusvn-Router),
 which is MIT licensed. Its notice is retained above as required.
