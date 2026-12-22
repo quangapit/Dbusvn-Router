@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
   import { getLang, toggleLang } from '../lib/i18n'
-  import { uploadAssetUrl } from '../lib/branding'
+  import { uploadAssetUrl, applyBrandingFavicon } from '../lib/branding'
 
   let {
     onSuccess,
@@ -113,6 +113,7 @@
         appName = data.appName || ''
         loginLogo = data.loginLogo || ''
         appTagline = data.appTagline || ''
+        applyBrandingFavicon(data.trayIcon)
         // The form only exists once hasPassword has left null, so focus it as
         // soon as the state that reveals it has been applied.
         tick().then(focusPasswordField)

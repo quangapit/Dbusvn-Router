@@ -14,6 +14,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -32,29 +33,25 @@ import (
 //go:embed tray.ico
 var trayIcon []byte
 
-// trayBranding carries the two settings the tray renders: the menu/tooltip
-// title and the icon it was told to use. Both fall back to the project's own,
-// because a tray that shows nothing is worse than one that shows the default.
+// trayBranding carries the settings the tray renders: the menu/tooltip title
+// and the uploaded icon bytes. Both fall back to the project's own, because a
+// tray that shows nothing is worse than one that shows the default.
 type trayBranding struct {
 	Title string
+	Icon  []byte
 }
 
-// loadTrayBranding reads trayAppName from the gateway's settings row.
-//
-// The gateway is the only place the setting lives, and this process may start
-// before it, so every failure path is the default title rather than an empty
-// one: a missing port, an unreachable gateway, or an unreadable body all mean
-// "DbusvnRouter Go". C5 applies — an unreadable state renders the default, never
-// nothing.
-//
-// The icon is not fetched: tray.ico stays embedded, so a local file or a
-// broken URL can never leave the tray with no mark at all.
+// loadTrayBranding reads the public branding fields from the gateway's
+// /api/auth/status endpoint. That endpoint is anonymous by design (the login
+// page needs the same branding before a session exists), so the tray works
+// even when requireLogin is enabled. Every failure path falls back to the
+// embedded icon and default title.
 func loadTrayBranding(port int) trayBranding {
 	if port <= 0 {
 		return trayBranding{Title: defaultTrayTitle}
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/settings", port))
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/auth/status", port))
 	if err != nil {
 		return trayBranding{Title: defaultTrayTitle}
 	}
@@ -64,14 +61,75 @@ func loadTrayBranding(port int) trayBranding {
 	}
 	var settings struct {
 		TrayAppName string `json:"trayAppName"`
+		TrayIcon    string `json:"trayIcon"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&settings); err != nil {
 		return trayBranding{Title: defaultTrayTitle}
 	}
-	if strings.TrimSpace(settings.TrayAppName) == "" {
-		return trayBranding{Title: defaultTrayTitle}
+	branding := trayBranding{Title: defaultTrayTitle}
+	if name := strings.TrimSpace(settings.TrayAppName); name != "" {
+		branding.Title = name
 	}
-	return trayBranding{Title: settings.TrayAppName}
+	if icon := strings.TrimSpace(settings.TrayIcon); icon != "" {
+		if data, fetchErr := fetchTrayIcon(client, port, icon); fetchErr == nil {
+			branding.Icon = data
+		}
+	}
+	return branding
+}
+
+// fetchTrayIcon downloads the configured tray icon and normalises it to ICO.
+// A relative /uploads/... path is fetched from the local gateway so an
+// uploaded file works without any public host.
+func fetchTrayIcon(client *http.Client, port int, raw string) ([]byte, error) {
+	var url string
+	switch {
+	case strings.HasPrefix(raw, "/"):
+		url = fmt.Sprintf("http://127.0.0.1:%d%s", port, raw)
+	case strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://"):
+		url = raw
+	default:
+		return nil, fmt.Errorf("unsupported tray icon URL")
+	}
+	resp, err := client.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("tray icon HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 3<<20))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("empty tray icon")
+	}
+	return trayIconForSetIcon(data)
+}
+
+// watchTrayIcon refreshes the tray icon when the operator uploads a new one.
+// Only a changed image calls SetIcon, so an idle tray performs no GUI work.
+func watchTrayIcon(port int, initial []byte) {
+	current := append([]byte(nil), initial...)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		branding := loadTrayBranding(port)
+		if len(branding.Icon) == 0 {
+			if len(current) > 0 {
+				systray.SetIcon(trayIcon)
+				current = nil
+			}
+			continue
+		}
+		if bytes.Equal(branding.Icon, current) {
+			continue
+		}
+		systray.SetIcon(branding.Icon)
+		current = append(current[:0], branding.Icon...)
+	}
 }
 
 // menu holds the items once they are built. systray has no "menu about to
@@ -93,7 +151,12 @@ func runGUI(actions tray.Actions, port int) error {
 	systray.Run(func() {
 		systray.SetIcon(trayIcon)
 		branding := loadTrayBranding(port)
+		if len(branding.Icon) > 0 {
+			systray.SetIcon(branding.Icon)
+		}
 		systray.SetTitle(branding.Title)
+		systray.SetTooltip(branding.Title)
+		go watchTrayIcon(port, branding.Icon)
 		go runMenu(actions, port, branding.Title)
 	}, func() {
 		// Quit Tray: release the icon and return. Deliberately empty — C4 says

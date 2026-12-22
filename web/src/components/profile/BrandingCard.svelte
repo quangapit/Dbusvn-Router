@@ -214,7 +214,7 @@
       <div class="flex items-center gap-2">
         <input
           type="file"
-          accept=".png,.svg,.webp,.jpg,.jpeg,.ico,image/png,image/svg+xml,image/webp,image/jpeg,image/x-icon,image/vnd.microsoft.icon"
+          accept=".png,.jpg,.jpeg,.ico,image/png,image/jpeg,image/x-icon,image/vnd.microsoft.icon"
           bind:this={trayIconFileInput}
           onchange={handleTrayIconFileSelected}
           class="hidden"
@@ -228,7 +228,7 @@
           <Upload class="h-3.5 w-3.5" />
           {isUploadingTrayIcon ? 'Uploading…' : 'Upload image'}
         </button>
-        <span class="text-[11px] text-text-subtle">PNG, SVG, WebP, JPEG or ICO · max 2 MB</span>
+        <span class="text-[11px] text-text-subtle">PNG, JPEG or ICO · max 2 MB</span>
       </div>
       {#if trayIconUploadError}
         <p class="text-[11px] font-medium text-error">{trayIconUploadError}</p>

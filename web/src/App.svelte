@@ -31,6 +31,7 @@
   import { loadPinnedNavEntries } from './lib/navFavorites.svelte'
   import { setDisplayCurrency } from './lib/currency.svelte'
   import { applyAnimationLevel } from './lib/displayPrefs'
+  import { applyBrandingFavicon } from './lib/branding'
 
   // Non-landing views are split into their own chunks so first paint does not
   // parse and compile every page in the dashboard up front.
@@ -68,6 +69,10 @@
   // True once the boot fetch has resolved, so the visibility guard can tell
   // "this deployment stores no hide list" from "the list has not arrived yet".
   let settingsLoaded = $state(false)
+
+  $effect(() => {
+    if (settingsLoaded) applyBrandingFavicon(settings.trayIcon)
+  })
 
   // Feature Visibility: the entries the operator hid, and the arrangement they
   // moved them into. The sidebar and this guard read the same settings

@@ -191,9 +191,11 @@ func (h *DashboardHandler) HandleAuthStatus(w http.ResponseWriter, r *http.Reque
 		// login logo appear before authentication too. Empty values are sent as
 		// empty strings rather than omitted, so the client can use "|| default"
 		// without a separate "is the key present" check.
-		"appName":    stringOr(raw, appNameSettingKey, ""),
-		"appTagline": stringOr(raw, appTaglineSettingKey, ""),
-		"loginLogo":  stringOr(raw, loginLogoSettingKey, ""),
+		"appName":     stringOr(raw, appNameSettingKey, ""),
+		"appTagline":  stringOr(raw, appTaglineSettingKey, ""),
+		"loginLogo":   stringOr(raw, loginLogoSettingKey, ""),
+		"trayAppName": stringOr(raw, trayAppNameSettingKey, ""),
+		"trayIcon":    stringOr(raw, trayIconSettingKey, ""),
 	})
 }
 

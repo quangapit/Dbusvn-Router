@@ -49,12 +49,11 @@ var logoExtensions = map[string]string{
 	".jpeg": "image/jpeg",
 }
 
-// trayIconExtensions adds ICO for the Windows tray companion, which also
-// accepts PNG/SVG/WebP/JPEG through the same tray icon URL setting.
+// trayIconExtensions lists the formats the Windows tray companion can convert
+// to ICO. SVG/WebP are intentionally absent: the tray's standard-library
+// decoder cannot read them and would silently fall back to the embedded icon.
 var trayIconExtensions = map[string]string{
 	".png":  "image/png",
-	".svg":  "image/svg+xml",
-	".webp": "image/webp",
 	".jpg":  "image/jpeg",
 	".jpeg": "image/jpeg",
 	".ico":  "image/x-icon",
@@ -95,7 +94,7 @@ var brandingAssets = map[string]brandingAssetSpec{
 		responseKey:  "trayIcon",
 		label:        "tray icon",
 		extensions:   trayIconExtensions,
-		allowedTypes: "PNG, SVG, WebP, JPEG or ICO",
+		allowedTypes: "PNG, JPEG or ICO",
 	},
 }
 

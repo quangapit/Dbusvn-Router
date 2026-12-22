@@ -273,11 +273,15 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		dashH.SemanticCache = versionH.SemanticCache
 		dashH.Resilience = versionH.Resilience
 	}
-	// The uploaded login logo is shown before authentication, so its fixed
-	// public paths are not behind the dashboard page gate. The sidebar logo and
-	// tray icon remain in the protected group below.
+	// The uploaded login logo is shown before authentication and the tray
+	// companion fetches the tray icon locally without a dashboard session, so
+	// their fixed public paths are not behind the dashboard page gate. The
+	// sidebar logo remains in the protected group below.
 	for _, ext := range []string{".png", ".svg", ".webp", ".jpg", ".jpeg"} {
 		r.Get("/uploads/login-logo"+ext, dashH.HandleServeUploads)
+	}
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".ico"} {
+		r.Get("/uploads/tray-icon"+ext, dashH.HandleServeUploads)
 	}
 	// Operator-supplied dashboard assets (the white-label logo and tray icon).
 	// Behind the same page gate as /dashboard/*, so an install that requires a
