@@ -7,12 +7,12 @@ export interface ThemePreset {
 
 export type RGB = [number, number, number]
 
-export const DEFAULT_THEME_COLOR = '#0f766e'
+export const DEFAULT_THEME_COLOR = '#2563eb'
 
 export const THEME_PRESETS: ThemePreset[] = [
+  { id: 'blue', label: 'Blue', color: '#2563eb' },
   { id: 'jade', label: 'Jade', color: '#0f766e' },
   { id: 'amber', label: 'Amber', color: '#d97706' },
-  { id: 'ocean', label: 'Ocean', color: '#2563eb' },
   { id: 'violet', label: 'Violet', color: '#7c3aed' },
   { id: 'rose', label: 'Rose', color: '#e11d48' },
   { id: 'emerald', label: 'Emerald', color: '#059669' },
@@ -112,7 +112,7 @@ function rgba(rgb: RGB, alpha: number): string {
   return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${alpha})`
 }
 
-/** Empty string means the stylesheet default (Signal Lime) should be used. */
+/** Empty string means the stylesheet default (#2563eb blue) should be used. */
 export function normalizeThemeColor(value: string): string {
   const rgb = parseHex(value)
   if (!rgb) return ''

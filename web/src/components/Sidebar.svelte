@@ -235,7 +235,7 @@
       title={iconRail ? displayBrandName : undefined}
     >
       <div
-        class="flex items-center justify-center size-9 rounded-[10px] overflow-hidden flex-shrink-0 group-hover:scale-105 transition-transform shadow-[0_8px_22px_-10px_rgba(20,184,166,.7)]"
+        class="flex items-center justify-center size-9 rounded-[10px] overflow-hidden flex-shrink-0 group-hover:scale-105 transition-transform shadow-[0_8px_22px_-10px_rgba(37,99,235,.7)]"
       >
         <img
           src={displayBrandLogo}

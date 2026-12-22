@@ -322,7 +322,7 @@
       </div>
     {:else}
       <div class="text-center mb-8 flex flex-col items-center">
-        <div class="size-14 rounded-[14px] bg-transparent flex items-center justify-center mb-4 overflow-hidden shadow-[0_12px_32px_-14px_rgba(20,184,166,.7)]">
+        <div class="size-14 rounded-[14px] bg-transparent flex items-center justify-center mb-4 overflow-hidden shadow-[0_12px_32px_-14px_rgba(37,99,235,.7)]">
           <img src={displayBrandLogo} alt={displayBrandName} class="w-full h-full object-contain" />
         </div>
         <h1 class="text-3xl font-bold text-primary mb-2">{displayBrandName}</h1>

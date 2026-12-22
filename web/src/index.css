@@ -4,24 +4,24 @@
 
 /*
  * Dbusvn Router — "Studio"
- * Deep ink-navy control room with a jade signal accent. Clean dark SaaS
- * surfaces, compact sidebar, soft cards. Light mode is a cool porcelain desk.
+ * Deep ink-navy control room with a blue signal accent (#2563eb). Clean dark
+ * SaaS surfaces, compact sidebar, soft cards. Light mode is a cool porcelain desk.
  */
 
 @theme {
-  /* Brand scale (jade) */
-  --color-brand-50: #ecfdf8;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-300: #5eead4;
-  --color-brand-400: #2dd4bf;
-  --color-brand-500: #0f766e;
-  --color-brand-600: #115e59;
-  --color-brand-700: #134e4a;
-  --color-brand-800: #123d3a;
-  --color-brand-900: #0f2f2c;
+  /* Brand scale (blue #2563eb) */
+  --color-brand-50: #f0f4fe;
+  --color-brand-100: #dce6fc;
+  --color-brand-200: #b9cdf9;
+  --color-brand-300: #8eaef5;
+  --color-brand-400: #3f75eb;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1e51c1;
+  --color-brand-700: #18419b;
+  --color-brand-800: #13337a;
+  --color-brand-900: #0e2659;
   --color-primary: var(--app-primary);
-  --color-primary-hover: #115e59;
+  --color-primary-hover: #1e51c1;
   --color-vibrancy: var(--app-sidebar);
 
   /* Semantic surfaces */
@@ -53,7 +53,7 @@
 
   /* Shadows */
   --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-warm: 0 18px 44px -22px rgba(45, 212, 191, 0.28);
+  --shadow-warm: 0 18px 44px -22px rgba(37, 99, 235, 0.28);
   --shadow-elev: 0 24px 64px -28px rgba(0, 0, 0, 0.7);
   --shadow-elevated: 0 24px 64px -28px rgba(0, 0, 0, 0.7);
 
@@ -76,12 +76,12 @@
   --app-sidebar: #ffffff;
   --app-border: #d7e1ee;
   --app-border-subtle: #e5edf7;
-  --app-link: #0f766e;
-  --app-primary: #0f766e;
+  --app-link: #2563eb;
+  --app-primary: #2563eb;
   --app-text-main: #0f172a;
   --app-text-muted: #5b6b82;
   --app-text-subtle: #8a99ad;
-  --app-aurora-1: rgba(45, 212, 191, 0.12);
+  --app-aurora-1: rgba(37, 99, 235, 0.12);
   --app-aurora-2: rgba(96, 165, 250, 0.10);
 }
 
@@ -99,9 +99,9 @@
   --app-text-main: #e8eef8;
   --app-text-muted: #93a1b5;
   --app-text-subtle: #64748b;
-  --app-link: #5eead4;
-  --app-primary: #2dd4bf;
-  --app-aurora-1: rgba(45, 212, 191, 0.10);
+  --app-link: #4278ee;
+  --app-primary: #2563eb;
+  --app-aurora-1: rgba(37, 99, 235, 0.10);
   --app-aurora-2: rgba(96, 165, 250, 0.08);
 }
 body {
@@ -244,7 +244,7 @@ body {
 }
 
 ::selection {
-  background: rgba(45, 212, 191, 0.28);
+  background: rgba(37, 99, 235, 0.28);
 }
 
 @keyframes disco-glow {
@@ -1043,12 +1043,12 @@ body {
 
 
 /* ---------- Dbusvn Studio overrides ---------- */
-/* Bright teal for text/icons; dark teal fill for primary buttons. */
+/* Primary buttons follow the interface accent, default #2563eb blue. */
 .bg-primary {
-  background-color: #0f766e;
+  background-color: var(--color-primary);
 }
 .bg-primary:hover {
-  background-color: #115e59;
+  background-color: var(--color-primary-hover);
 }
 
 .db-card {
@@ -1057,11 +1057,11 @@ body {
   box-shadow: var(--shadow-soft);
 }
 .db-card:hover {
-  border-color: color-mix(in srgb, #2dd4bf 35%, var(--app-border-subtle));
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--app-border-subtle));
 }
 
 .db-nav-active {
-  background: color-mix(in srgb, #2dd4bf 14%, transparent);
-  color: #5eead4;
-  box-shadow: inset 2px 0 0 #2dd4bf;
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-brand-300);
+  box-shadow: inset 2px 0 0 var(--color-primary);
 }

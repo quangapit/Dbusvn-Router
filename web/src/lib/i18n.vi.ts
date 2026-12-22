@@ -2096,7 +2096,7 @@ export const VI_EXTRA: Record<string, string> = {
   // Dbusvn Router terracotta presets
   'Terracotta': 'Đất nung',
   'Amber': 'Hổ phách',
-  'Ocean': 'Đại dương',
+  'Blue': 'Xanh dương',
   'Violet': 'Tím violet',
   'Emerald': 'Ngọc lục bảo',
   'Slate': 'Xám đá',
