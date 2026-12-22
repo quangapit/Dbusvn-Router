@@ -29,11 +29,9 @@ One binary. No Node.js runtime required in production. Runs on Linux, Ubuntu/Deb
   - Headroom compression, tool-output dedup, context compaction and safe whitespace cleanup
   - Prompt/response cache and semantic cache
   - System prompt presets
-  - **DBUSVN Memory** — persistent long-term memory for coding agents; one toggle installs the plugin automatically and injects the memory protocol into every request. Works with OpenCode, Claude Code, Codex, Gemini CLI, Cursor, Cline and Windsurf, with no commands to run.
+  - **DBUSVN Memory** — persistent long-term memory for coding agents; one toggle installs the plugin automatically and injects the memory protocol into every request.
 - **Providers & routing** — 100+ providers and 1000+ models via OpenAI Chat, Claude Messages, Responses, Gemini, embeddings, images, speech and video lanes.
 - **Combos** — fallback, round-robin, sticky, weighted, least-busy, fusion and capability-aware routing.
-- **Cloudflare Workers relay** — deploy a relay Worker from **Token Saver / Proxy Pools → Deploy Relay**; the worker forwards requests through Cloudflare's edge network and exposes `/__dbusvn/health`.
-- **Cloudflare Tunnel & Tailscale** — expose the dashboard on your own domain from the Endpoint page.
 - **Operations** — API keys, budgets, rate limits, usage analytics, quota tracker, proxy pools, security guardrails, playground, console log, model breakers and self-update.
 - **Updates** — checks the `quangapit/Dbusvn-Router` repository manifest and GitHub Releases. When a new version is available you can update in one click or keep using the current version; automatic background updates are controlled by **Settings → Display → Auto-update** (off by default).
 
