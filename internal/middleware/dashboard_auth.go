@@ -78,11 +78,7 @@ func IsAlwaysProtectedPath(path string) bool {
 		// URLs: operator-only, never reachable with a tenant client API key.
 		"/api/tokensaver/plugins/status",
 		"/api/tokensaver/plugins/llmtrim/install",
-		"/api/tokensaver/plugins/tooltrim/install",
-		"/api/tokensaver/plugins/tokenlean/check",
-		"/api/tokensaver/plugins/tokenlean/status",
-		"/api/tokensaver/plugins/tokenlean/setup",
-		"/api/tokensaver/plugins/tokenlean/stop":
+		"/api/tokensaver/plugins/tooltrim/install":
 		return true
 	default:
 		return false

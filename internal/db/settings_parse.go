@@ -52,10 +52,10 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 	return s, true
 }
 
-// applyCompressionPluginSettings reads the llmtrim / ToolTrim / TokenLean
-// plugin flags. Unknown values keep the defaults, and the ToolTrim budget is
-// clamped to a sane range so a malformed settings payload cannot turn every
-// tool result into an empty string or disable compression.
+// applyCompressionPluginSettings reads the llmtrim / ToolTrim plugin flags.
+// Unknown values keep the defaults, and the ToolTrim budget is clamped to a
+// sane range so a malformed settings payload cannot turn every tool result
+// into an empty string or disable compression.
 func applyCompressionPluginSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["llmtrimEnabled"].(bool); ok {
 		s.LLMTrimEnabled = v
@@ -65,12 +65,6 @@ func applyCompressionPluginSettings(s *SettingsData, raw map[string]any) {
 	}
 	if n, ok := raw["tooltrimMaxTokens"].(float64); ok && n >= 64 && n <= 4096 {
 		s.ToolTrimMaxTokens = int(n)
-	}
-	if u, ok := raw["tokenleanUrl"].(string); ok {
-		u = strings.TrimSpace(u)
-		if u == "" || strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
-			s.TokenLeanURL = u
-		}
 	}
 }
 

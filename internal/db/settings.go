@@ -264,10 +264,9 @@ type SettingsData struct {
 	// it rewrites request content, so the operator turns it on.
 	ToolDedupEnabled bool `json:"toolDedupEnabled"`
 	// Compression plugins (llmtrim CLI + ToolTrim Python package).
-	LLMTrimEnabled    bool   `json:"llmtrimEnabled"`
-	ToolTrimEnabled   bool   `json:"tooltrimEnabled"`
-	ToolTrimMaxTokens int    `json:"tooltrimMaxTokens,omitempty"`
-	TokenLeanURL      string `json:"tokenleanUrl,omitempty"`
+	LLMTrimEnabled    bool `json:"llmtrimEnabled"`
+	ToolTrimEnabled   bool `json:"tooltrimEnabled"`
+	ToolTrimMaxTokens int  `json:"tooltrimMaxTokens,omitempty"`
 	// CompactEnabled folds tool outputs older than the protected head and tail
 	// of the conversation into head/tail stubs once the request exceeds the
 	// serving model's context budget. Off by default: like the other lossy
@@ -509,7 +508,6 @@ func DefaultSettings() *SettingsData {
 		LLMTrimEnabled:            false,
 		ToolTrimEnabled:           false,
 		ToolTrimMaxTokens:         512,
-		TokenLeanURL:              "http://localhost:4000",
 		AutoUpdate:                false,
 		AutoBackupEnabled:         true,
 		AutoBackupKeep:            7,
