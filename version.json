@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.8",
+  "latestVersion": "1.0.9",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.8 — uploaded Tray icon now works: applied as browser/app favicon, served publicly for the local tray companion, converted PNG/JPEG to ICO for Windows tray, and refreshed automatically every 5 seconds. Tray icon upload accepts PNG, JPEG and ICO."
+  "releaseNotes": "Dbusvn Router 1.0.9 — optional account login (admin/user roles), per-user API keys and analytics, multi-key management with inheritance, and level-2 backup password protection."
 }
