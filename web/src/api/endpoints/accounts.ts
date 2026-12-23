@@ -9,6 +9,7 @@ export interface UserAPIKeyInfo {
   allowedModels: string[]
   unrestricted: boolean
   tokenQuota: number
+  contextLimit?: number
   usedTokens: number
   expiresAt: string
   refreshDays: number
@@ -148,10 +149,14 @@ const accountsEndpoints = {
     request<UserAnalyticsResponse>(`/api/user/analytics?period=${encodeURIComponent(period)}`),
   getUserKeys: () =>
     request<{ success: boolean; primaryKeyId: string; keys: UserAPIKeyInfo[] }>('/api/user/keys'),
-  createUserKey: (name: string) =>
+  createUserKey: (name: string, limits?: { tokenQuota?: number; contextLimit?: number }) =>
     request<{ success: boolean; apiKey: UserAPIKeyInfo }>('/api/user/keys', {
       method: 'POST',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({
+        name,
+        ...((limits?.tokenQuota ?? 0) > 0 ? { tokenQuota: limits?.tokenQuota } : {}),
+        ...((limits?.contextLimit ?? 0) > 0 ? { contextLimit: limits?.contextLimit } : {}),
+      }),
     }),
   deleteUserKey: (keyId: string) =>
     request<{ success: boolean }>(`/api/user/keys/${encodeURIComponent(keyId)}`, {

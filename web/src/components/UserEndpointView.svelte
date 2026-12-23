@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Check, Copy, Eye, EyeOff, KeyRound, Radio, ShieldCheck } from 'lucide-svelte'
+  import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, Plus, Radio, ShieldCheck, X } from 'lucide-svelte'
   import { api } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
+  import { parseTokenAmount } from '../lib/tokenUnits'
   import Card from '../lib/ui/Card.svelte'
 
   type KeyInfo = {
@@ -14,6 +15,7 @@
     allowedModels: string[]
     unrestricted: boolean
     tokenQuota: number
+    contextLimit?: number
     usedTokens: number
     expiresAt: string
     refreshDays: number
@@ -33,6 +35,10 @@
   let copiedKey = $state(false)
   let keys = $state<KeyInfo[]>([])
   let newKeyName = $state('')
+  let newKeyQuota = $state('')
+  let newKeyContextLimit = $state('')
+  let keyModalOpen = $state(false)
+  let createError = $state('')
   let creatingKey = $state(false)
   let deletingKey = $state('')
   let keyNotice = $state('')
@@ -64,19 +70,52 @@
     keys = res.keys || []
   }
 
+  function openCreateKeyModal() {
+    newKeyName = ''
+    newKeyQuota = ''
+    newKeyContextLimit = ''
+    createError = ''
+    keyNotice = ''
+    keyError = ''
+    keyModalOpen = true
+  }
+
+  function closeCreateKeyModal() {
+    if (creatingKey) return
+    keyModalOpen = false
+    createError = ''
+  }
+
   async function createKey() {
     const name = newKeyName.trim()
-    if (!name) return
+    if (!name) {
+      createError = 'Tên khóa là bắt buộc'
+      return
+    }
+    const quota = newKeyQuota.trim() ? parseTokenAmount(newKeyQuota) : 0
+    if (quota === null || quota < 0) {
+      createError = 'Ngân sách token không phải số token hợp lệ. Dùng số, hoặc hậu tố như 500K, 2M hoặc 1B.'
+      return
+    }
+    const context = newKeyContextLimit.trim() ? parseTokenAmount(newKeyContextLimit) : 0
+    if (context === null || context < 0) {
+      createError = 'Giới hạn ngữ cảnh không phải số token hợp lệ. Dùng số, hoặc hậu tố như 128K, 200K hoặc 1M.'
+      return
+    }
     creatingKey = true
+    createError = ''
     keyError = ''
     keyNotice = ''
     try {
-      const res = await api.createUserKey(name)
+      const res = await api.createUserKey(name, { tokenQuota: quota, contextLimit: context })
+      keyModalOpen = false
       newKeyName = ''
+      newKeyQuota = ''
+      newKeyContextLimit = ''
       keyNotice = `Đã tạo khoá "${res.apiKey.name}" — giới hạn theo khoá admin đã cấp`
       await reloadKeys()
     } catch (err) {
-      keyError = err instanceof Error ? err.message : String(err)
+      createError = err instanceof Error ? err.message : String(err)
     } finally {
       creatingKey = false
     }
@@ -293,41 +332,21 @@
     </Card>
 
     <Card padding="md" class="space-y-4">
-      <div class="flex items-center gap-2 pb-2 border-b border-border">
+      <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-border">
         <KeyRound class="w-4 h-4 text-brand-500" />
         <h2 class="text-sm font-bold text-text-main">Khoá bổ sung của tôi</h2>
         <span class="text-[11px] px-2 py-0.5 rounded font-medium bg-surface-2 text-text-muted">
           {extraKeys.length}
         </span>
-      </div>
-
-      <form
-        class="flex flex-wrap items-end gap-2"
-        onsubmit={(e) => {
-          e.preventDefault()
-          void createKey()
-        }}
-      >
-        <div class="min-w-0 flex-1 space-y-1">
-          <label for="new-user-key-name" class="block text-[11px] font-semibold text-text-muted">Tên khoá (ghi nhớ)</label>
-          <input
-            id="new-user-key-name"
-            type="text"
-            maxlength="100"
-            bind:value={newKeyName}
-            placeholder="Ví dụ: khoá cho điện thoại"
-            class="w-full rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-brand-500"
-            required
-          />
-        </div>
         <button
-          type="submit"
-          disabled={creatingKey || !newKeyName.trim()}
-          class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+          type="button"
+          onclick={openCreateKeyModal}
+          class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover cursor-pointer"
         >
-          {creatingKey ? 'Đang tạo…' : 'Tạo khoá'}
+          <Plus class="w-3.5 h-3.5" />
+          Tạo khóa API
         </button>
-      </form>
+      </div>
 
       {#if keyError}
         <p class="text-xs text-error" role="alert">{keyError}</p>
@@ -394,6 +413,9 @@
                     ? `Đã dùng ${fmtTokens(key.usedTokens)}/${fmtTokens(key.tokenQuota)} tokens`
                     : `Đã dùng ${fmtTokens(key.usedTokens)} tokens`}
                 </span>
+                {#if (key.contextLimit || 0) > 0}
+                  <span>Ngữ cảnh {fmtTokens(key.contextLimit || 0)} tokens</span>
+                {/if}
                 <span>{key.expiresAt ? `Hết hạn ${fmtDate(key.expiresAt)}` : 'Không hết hạn'}</span>
               </div>
             </div>
@@ -407,3 +429,106 @@
     </div>
   {/if}
 </div>
+
+{#if keyModalOpen}
+  <div
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) closeCreateKeyModal()
+    }}
+  >
+    <div class="w-full max-w-md p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-border">
+        <h3 class="text-base font-bold text-text-main">Tạo khóa API</h3>
+        <button
+          type="button"
+          onclick={closeCreateKeyModal}
+          class="text-text-muted hover:text-text-main cursor-pointer"
+          aria-label="Đóng"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+      <form
+        class="space-y-4"
+        onsubmit={(e) => {
+          e.preventDefault()
+          void createKey()
+        }}
+      >
+        <div class="space-y-1">
+          <label for="new-user-key-name" class="block text-xs font-semibold text-text-muted">Tên khóa</label>
+          <input
+            id="new-user-key-name"
+            type="text"
+            maxlength="100"
+            bind:value={newKeyName}
+            placeholder="Khóa production"
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            required
+          />
+        </div>
+
+        <div class="space-y-1">
+          <label for="new-user-key-quota" class="block text-xs font-semibold text-text-muted">Ngân sách token (tùy chọn)</label>
+          <input
+            id="new-user-key-quota"
+            type="text"
+            bind:value={newKeyQuota}
+            placeholder="10M"
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+          />
+          <p class="text-[10px] text-text-subtle">
+            Tổng token trọn đời khóa này được dùng. Khi hết, yêu cầu bị từ chối với 429.
+          </p>
+        </div>
+
+        <div class="space-y-1">
+          <label for="new-user-key-context" class="block text-xs font-semibold text-text-muted">Giới hạn ngữ cảnh (tùy chọn)</label>
+          <input
+            id="new-user-key-context"
+            type="text"
+            bind:value={newKeyContextLimit}
+            placeholder="200K"
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+          />
+          <p class="text-[10px] text-text-subtle">
+            Cửa sổ ngữ cảnh một yêu cầu được dùng. Hội thoại dài hơn sẽ bị cắt bớt thay vì từ chối.
+          </p>
+        </div>
+
+        <p class="rounded-lg border border-border-subtle bg-surface-2 px-3 py-2 text-[11px] text-text-muted">
+          Có thể để trống. Khóa tạo ra sẽ được giới hạn theo khóa admin đã cấp (model, ngân sách token,
+          giới hạn ngữ cảnh và hạn dùng).
+        </p>
+
+        {#if createError}
+          <p class="text-xs text-red-500" role="alert">{createError}</p>
+        {/if}
+
+        <div class="flex gap-2 pt-2">
+          <button
+            type="submit"
+            disabled={!newKeyName.trim() || creatingKey}
+            class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            {#if creatingKey}
+              <Loader2 class="w-3.5 h-3.5 animate-spin" />
+              <span>Đang tạo...</span>
+            {:else}
+              <span>Tạo khóa</span>
+            {/if}
+          </button>
+          <button
+            type="button"
+            onclick={closeCreateKeyModal}
+            disabled={creatingKey}
+            class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 disabled:opacity-50 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
+          >
+            Hủy
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+{/if}

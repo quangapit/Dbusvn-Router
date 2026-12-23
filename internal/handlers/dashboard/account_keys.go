@@ -247,6 +247,7 @@ func (h *DashboardHandler) accountKeyView(ctx context.Context, user *db.Dashboar
 		"allowedModels": allowed,
 		"unrestricted":  unrestricted,
 		"tokenQuota":    intOrZero(key.TokenQuota),
+		"contextLimit":  intOrZero(key.ContextLimit),
 		"usedTokens":    used,
 		"expiresAt":     stringOrEmpty(key.ExpiresAt),
 		"refreshDays":   refreshDays,
@@ -422,7 +423,7 @@ func (h *DashboardHandler) HandleSaveAccountAPIKey(w http.ResponseWriter, r *htt
 		return
 	}
 	_ = h.setKeyMeta(r.Context(), key.ID, user.ID, "", refreshDays, refreshHours, refreshedAt)
-	h.propagatePrimaryPolicy(r.Context(), key.ID, patterns, quota, expiresAt)
+	h.propagatePrimaryPolicy(r.Context(), key.ID, patterns, quota, expiresAt, intOrZero(key.ContextLimit))
 	user.APIKeyRefreshDays = refreshDays
 	user.APIKeyRefreshHours = refreshHours
 	user.APIKeyRefreshedAt = refreshedAt

@@ -61,6 +61,39 @@ func (h *DashboardHandler) setKeyMeta(ctx context.Context, keyID, ownerUserID, p
 	return nil
 }
 
+func (h *DashboardHandler) setChildRequestedLimits(ctx context.Context, keyID string, quota, contextLimit int) error {
+	_, err := h.Repo.RawDB().ExecContext(ctx,
+		`UPDATE apiKeys SET requestedTokenQuota = ?, requestedContextLimit = ? WHERE id = ?`,
+		quota, contextLimit, keyID)
+	if err != nil {
+		return fmt.Errorf("write child key limits %s: %w", keyID, err)
+	}
+	return nil
+}
+
+func (h *DashboardHandler) childRequestedLimits(ctx context.Context, keyID string) (int, int) {
+	var quota, contextLimit int
+	if err := h.Repo.RawDB().QueryRowContext(ctx,
+		`SELECT COALESCE(requestedTokenQuota, 0), COALESCE(requestedContextLimit, 0) FROM apiKeys WHERE id = ?`,
+		keyID).Scan(&quota, &contextLimit); err != nil {
+		return 0, 0
+	}
+	return quota, contextLimit
+}
+
+// cappedLimit clamps a user-requested ceiling to the admin-issued key's limit.
+// Zero on the admin key means unlimited, so the user's own cap is kept; zero on
+// the requested side means inherit the admin key's ceiling.
+func cappedLimit(requested, admin int) int {
+	if admin <= 0 {
+		return requested
+	}
+	if requested <= 0 || requested > admin {
+		return admin
+	}
+	return requested
+}
+
 func (h *DashboardHandler) ownedKeyIDs(ctx context.Context, ownerUserID string) ([]string, error) {
 	rows, err := h.Repo.RawDB().QueryContext(ctx,
 		`SELECT id FROM apiKeys WHERE ownerUserId = ? ORDER BY createdAt ASC`, ownerUserID)
@@ -170,7 +203,7 @@ func (h *DashboardHandler) refreshKeyIfDue(ctx context.Context, keyID string) (*
 	return rotated, err == nil, err
 }
 
-func (h *DashboardHandler) createOwnedKey(ctx context.Context, user *db.DashboardUser, name string, patterns []string, quota int, expiresAt string, refreshDays, refreshHours int, parentKeyID string) (*models.APIKey, error) {
+func (h *DashboardHandler) createOwnedKey(ctx context.Context, user *db.DashboardUser, name string, patterns []string, quota, contextLimit int, expiresAt string, refreshDays, refreshHours int, parentKeyID string, requestedQuota, requestedContext int) (*models.APIKey, error) {
 	id := uuid.NewString()
 	secret := "sk-" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	params := db.CreateApiKeyParams{
@@ -192,6 +225,12 @@ func (h *DashboardHandler) createOwnedKey(ctx context.Context, user *db.Dashboar
 		_ = h.Repo.DeleteApiKey(id)
 		return nil, fmt.Errorf("set owned api key expiry: %w", err)
 	}
+	if contextLimit > 0 {
+		if err := h.Repo.SetApiKeyContextLimit(ctx, id, contextLimit); err != nil {
+			_ = h.Repo.DeleteApiKey(id)
+			return nil, fmt.Errorf("set owned api key context limit: %w", err)
+		}
+	}
 	refreshedAt := ""
 	if refreshDays > 0 || refreshHours > 0 {
 		refreshedAt = time.Now().UTC().Format(time.RFC3339)
@@ -199,6 +238,12 @@ func (h *DashboardHandler) createOwnedKey(ctx context.Context, user *db.Dashboar
 	if err := h.setKeyMeta(ctx, id, user.ID, parentKeyID, refreshDays, refreshHours, refreshedAt); err != nil {
 		_ = h.Repo.DeleteApiKey(id)
 		return nil, err
+	}
+	if parentKeyID != "" {
+		if err := h.setChildRequestedLimits(ctx, id, requestedQuota, requestedContext); err != nil {
+			_ = h.Repo.DeleteApiKey(id)
+			return nil, err
+		}
 	}
 	return h.Repo.GetApiKeyByID(id)
 }
@@ -229,7 +274,7 @@ func (h *DashboardHandler) applyOwnedKeyPolicy(ctx context.Context, keyID, name 
 	return nil
 }
 
-func (h *DashboardHandler) propagatePrimaryPolicy(ctx context.Context, primaryID string, patterns []string, quota int, expiresAt string) {
+func (h *DashboardHandler) propagatePrimaryPolicy(ctx context.Context, primaryID string, patterns []string, quota int, expiresAt string, contextLimit int) {
 	rows, err := h.Repo.RawDB().QueryContext(ctx, `SELECT id FROM apiKeys WHERE parentKeyId = ?`, primaryID)
 	if err != nil {
 		return
@@ -247,8 +292,10 @@ func (h *DashboardHandler) propagatePrimaryPolicy(ctx context.Context, primaryID
 		if err != nil || existing == nil {
 			continue
 		}
+		requestedQuota, requestedContext := h.childRequestedLimits(ctx, id)
 		_ = h.Repo.SetAllowedModels(id, patterns)
-		_ = h.Repo.SetApiKeyBudget(id, quota, intOrZero(existing.QueueTimeoutMs))
+		_ = h.Repo.SetApiKeyBudget(id, cappedLimit(requestedQuota, quota), intOrZero(existing.QueueTimeoutMs))
+		_ = h.Repo.SetApiKeyContextLimit(ctx, id, cappedLimit(requestedContext, contextLimit))
 		_ = h.Repo.SetApiKeyExpiry(id, expiresAt)
 		keikey.DefaultAuthCache().InvalidateByID(id)
 	}
@@ -444,7 +491,7 @@ func (h *DashboardHandler) HandleCreateAccountAPIKey(w http.ResponseWriter, r *h
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	key, err := h.createOwnedKey(r.Context(), user, name, patterns, quota, expiresAt, refreshDays, refreshHours, "")
+	key, err := h.createOwnedKey(r.Context(), user, name, patterns, quota, 0, expiresAt, refreshDays, refreshHours, "", 0, 0)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -511,7 +558,7 @@ func (h *DashboardHandler) HandleUpdateAccountAPIKey(w http.ResponseWriter, r *h
 	}
 	if keyID == user.APIKeyID {
 		// keep legacy primary refresh fields in sync for old clients
-		h.propagatePrimaryPolicy(r.Context(), keyID, patterns, quota, expiresAt)
+		h.propagatePrimaryPolicy(r.Context(), keyID, patterns, quota, expiresAt, intOrZero(key.ContextLimit))
 		// update dashboard_users legacy columns
 		now := time.Now().UTC().Format(time.RFC3339)
 		_, _ = h.Repo.RawDB().ExecContext(r.Context(),
@@ -598,8 +645,9 @@ func (h *DashboardHandler) HandleListUserKeys(w http.ResponseWriter, r *http.Req
 }
 
 // HandleCreateUserKey handles POST /api/user/keys: user creates an additional
-// key with a name; its model access, token quota and expiry are inherited from
-// the admin-issued primary key.
+// named key. Its model access, expiry and effective token/context ceilings are
+// limited by the admin-issued primary key; optional user ceilings can only
+// tighten those limits.
 func (h *DashboardHandler) HandleCreateUserKey(w http.ResponseWriter, r *http.Request) {
 	user, err := h.sessionAccount(r)
 	if err != nil {
@@ -607,7 +655,9 @@ func (h *DashboardHandler) HandleCreateUserKey(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
+		Name         string `json:"name"`
+		TokenQuota   *int   `json:"tokenQuota"`
+		ContextLimit *int   `json:"contextLimit"`
 	}
 	if err := readLimitedJSON(r, &body); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
@@ -622,6 +672,22 @@ func (h *DashboardHandler) HandleCreateUserKey(w http.ResponseWriter, r *http.Re
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Tên khoá tối đa 100 ký tự")
 		return
 	}
+	requestedQuota := 0
+	if body.TokenQuota != nil {
+		requestedQuota = *body.TokenQuota
+		if requestedQuota < 0 {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "tokenQuota phải là 0 hoặc số dương")
+			return
+		}
+	}
+	requestedContext := 0
+	if body.ContextLimit != nil {
+		requestedContext = *body.ContextLimit
+		if requestedContext < 0 {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "contextLimit phải là 0 hoặc số dương")
+			return
+		}
+	}
 	primary, err := h.ensurePrimaryMeta(r.Context(), user)
 	if err != nil || primary == nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Không đọc được khoá admin đã cấp")
@@ -632,9 +698,10 @@ func (h *DashboardHandler) HandleCreateUserKey(w http.ResponseWriter, r *http.Re
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	quota := intOrZero(primary.TokenQuota)
+	quota := cappedLimit(requestedQuota, intOrZero(primary.TokenQuota))
+	contextLimit := cappedLimit(requestedContext, intOrZero(primary.ContextLimit))
 	expiresAt := stringOrEmpty(primary.ExpiresAt)
-	key, err := h.createOwnedKey(r.Context(), user, name, patterns, quota, expiresAt, 0, 0, primary.ID)
+	key, err := h.createOwnedKey(r.Context(), user, name, patterns, quota, contextLimit, expiresAt, 0, 0, primary.ID, requestedQuota, requestedContext)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

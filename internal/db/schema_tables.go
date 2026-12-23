@@ -101,6 +101,8 @@ func coreSchema() []tableDef {
 				{"refreshDays", "INTEGER DEFAULT 0"},
 				{"refreshHours", "INTEGER DEFAULT 0"},
 				{"refreshedAt", "TEXT DEFAULT ''"},
+				{"requestedTokenQuota", "INTEGER DEFAULT 0"},
+				{"requestedContextLimit", "INTEGER DEFAULT 0"},
 				{"createdAt", "TEXT NOT NULL"},
 			},
 			indexes: []string{

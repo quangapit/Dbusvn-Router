@@ -107,6 +107,8 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	{"apiKeys", "refreshDays", "INTEGER DEFAULT 0"},
 	{"apiKeys", "refreshHours", "INTEGER DEFAULT 0"},
 	{"apiKeys", "refreshedAt", "TEXT DEFAULT ''"},
+	{"apiKeys", "requestedTokenQuota", "INTEGER DEFAULT 0"},
+	{"apiKeys", "requestedContextLimit", "INTEGER DEFAULT 0"},
 }
 
 type pgColumn struct {

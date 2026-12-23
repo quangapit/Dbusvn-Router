@@ -76,6 +76,8 @@ var goOnlyColumns = [][3]string{
 	{"apiKeys", "refreshDays", "INTEGER DEFAULT 0"},
 	{"apiKeys", "refreshHours", "INTEGER DEFAULT 0"},
 	{"apiKeys", "refreshedAt", "TEXT DEFAULT ''"},
+	{"apiKeys", "requestedTokenQuota", "INTEGER DEFAULT 0"},
+	{"apiKeys", "requestedContextLimit", "INTEGER DEFAULT 0"},
 	// Per-custom-provider capacity limits (docs/provider-limits-plan.md). These
 	// bound what one upstream endpoint tolerates, which is a different axis from
 	// the apiKeys limits above (what one caller may spend): a custom provider is
