@@ -8,6 +8,7 @@
   import Modal from '../../lib/ui/Modal.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { Activity, AlertTriangle, KeyRound, Lock, Pencil, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-svelte'
+  import AccountSecurityCard from './AccountSecurityCard.svelte'
 
   type BadgeTone = 'default' | 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'error' | 'info' | 'outline'
 
@@ -492,6 +493,8 @@
       {notice}
     </div>
   {/if}
+
+  <AccountSecurityCard />
 
   <!-- Summary -->
   <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">

@@ -17,8 +17,10 @@ import chaosEndpoints from './endpoints/chaos.ts'
 import notificationsEndpoints from './endpoints/notifications.ts'
 import memoryPluginEndpoints from './endpoints/memoryPlugin.ts'
 import tokenSaverPluginsEndpoints from './endpoints/tokensaverPlugins.ts'
+import accountsEndpoints from './endpoints/accounts.ts'
 
 export type * from './types'
+export type * from './endpoints/accounts.ts'
 export * from './runtime'
 
 export const api = {
@@ -41,4 +43,5 @@ export const api = {
   ...notificationsEndpoints,
   ...memoryPluginEndpoints,
   ...tokenSaverPluginsEndpoints,
+  ...accountsEndpoints,
 }

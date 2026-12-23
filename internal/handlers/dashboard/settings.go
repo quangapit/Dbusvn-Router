@@ -40,7 +40,7 @@ const (
 // tokenVersion is the session revocation epoch: a client that could write it
 // could resurrect every token a password change revoked, which is the one
 // property the epoch exists to guarantee.
-var protectedSettingKeys = []string{"password", "tokenVersion", "mitmSudoEncrypted", "ssoLastTestOk"}
+var protectedSettingKeys = []string{"password", "tokenVersion", "mitmSudoEncrypted", "ssoLastTestOk", "backupPassword", "accountsEnabled"}
 
 // writePlainError answers with Next's flat { error: "message" } shape instead of
 // the OpenAI-style envelope, because the dashboard UI reads data.error as text.
@@ -50,7 +50,7 @@ func writePlainError(w http.ResponseWriter, status int, message string) {
 
 // secretSettingKeys are stripped from responses so credentials never leave the
 // server (Next strips password + oidcClientSecret from GET /api/settings).
-var secretSettingKeys = []string{"password", "oidcClientSecret", "webhookSecret"}
+var secretSettingKeys = []string{"password", "oidcClientSecret", "webhookSecret", "backupPassword"}
 
 // HandleGetSettings handles GET /api/settings.
 // Reads raw settings data map minus secret keys, mirroring the Next dashboard.
@@ -123,7 +123,14 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		if claims := auth.SessionClaimSet(r); claims != nil {
 			extra = *claims
 		}
-		if err := h.changeDashboardPassword(currentPassword, newPassword); err != nil {
+		// In account mode, an account session changes its own account password;
+		// the master password stays as recovery for disabling accounts/CLI.
+		if rawAccountsEnabled(settingsOrEmpty(h)) && extra.UserID != "" {
+			if err := h.changeAccountPassword(r.Context(), &extra, currentPassword, newPassword); err != nil {
+				handlerutil.WriteJSONError(w, http.StatusUnauthorized, err.Error())
+				return
+			}
+		} else if err := h.changeDashboardPassword(currentPassword, newPassword); err != nil {
 			handlerutil.WriteJSONError(w, http.StatusUnauthorized, err.Error())
 			return
 		}
@@ -346,6 +353,10 @@ func (h *DashboardHandler) exportAuthorized(r *http.Request) bool {
 	if trustedRequest(r) {
 		return true
 	}
+	raw := settingsOrEmpty(h)
+	if hasBackupPassword(raw) || rawAccountsEnabled(raw) {
+		return h.verifyBackupPassword(r, r.Header.Get(passwordHeader))
+	}
 	if h.verifyDashboardPassword(r.Header.Get(passwordHeader)) {
 		return true
 	}
@@ -486,6 +497,10 @@ func sanitizeSettings(raw map[string]any) map[string]any {
 	if hash, ok := raw["password"].(string); ok && hash != "" {
 		hasPassword = true
 	}
+	hasBackupPassword := false
+	if hash, ok := raw["backupPassword"].(string); ok && hash != "" {
+		hasBackupPassword = true
+	}
 	for _, key := range secretSettingKeys {
 		delete(out, key)
 	}
@@ -496,6 +511,7 @@ func sanitizeSettings(raw map[string]any) map[string]any {
 	sanitizeDisplayCurrency(out)
 	sanitizeWhitelabel(out)
 	out["hasPassword"] = hasPassword
+	out["hasBackupPassword"] = hasBackupPassword
 	return out
 }
 
@@ -511,6 +527,9 @@ func stripSecretSettings(raw map[string]any) map[string]any {
 	for _, key := range secretSettingKeys {
 		delete(out, key)
 	}
+	// Accounts are not part of the backup payload; restoring accountsEnabled=true
+	// onto a fresh install would lock every login out with zero accounts.
+	delete(out, "accountsEnabled")
 	return out
 }
 

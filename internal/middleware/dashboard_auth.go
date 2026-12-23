@@ -6,6 +6,7 @@ import (
 	"dbusvn/router/internal/handlerutil"
 	"dbusvn/router/internal/keikey"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -45,6 +46,9 @@ func allowsPasswordHeader(path string) bool {
 }
 
 func IsAlwaysProtectedPath(path string) bool {
+	if strings.HasPrefix(path, "/api/accounts") || path == "/api/security/backup-password" {
+		return true
+	}
 	switch path {
 	case "/api/shutdown",
 		"/api/settings/database",
@@ -114,12 +118,75 @@ var storageMaintenancePaths = map[string]bool{
 	"/api/settings/database/vacuum":      true,
 }
 
+// userRoleAllowedPath is the read-only surface a role=user account may open.
+// Everything else (Providers, API keys, Settings writes, Security, accounts)
+// stays admin-only.
+func userRoleAllowedPath(path, method string) bool {
+	if method == http.MethodPost && (path == "/api/auth/logout" || path == "/api/notifications" || path == "/api/user/keys") {
+		return true
+	}
+	if method == http.MethodDelete && strings.HasPrefix(path, "/api/user/keys/") {
+		return true
+	}
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	switch path {
+	case "/api/auth/status", "/api/settings/require-login", "/api/settings",
+		"/api/notifications", "/api/version", "/api/version/check",
+		"/api/user/endpoint", "/api/user/analytics", "/api/user/models", "/api/user/keys":
+		return true
+	}
+	return false
+}
+
+// sessionRoleGate validates account-backed sessions against the database and
+// enforces role user restrictions. It allows non-session callers (CLI token,
+// client API key) to keep their existing policy.
+func sessionRoleGate(repo *db.Repo, r *http.Request) (bool, int, string) {
+	claims := auth.SessionClaimSet(r)
+	if claims == nil || repo == nil {
+		return true, 0, ""
+	}
+	raw, err := repo.GetSettingsRaw()
+	if err != nil || raw == nil {
+		return true, 0, ""
+	}
+	accountsEnabled, _ := raw["accountsEnabled"].(bool)
+	if !accountsEnabled {
+		return true, 0, ""
+	}
+	if claims.UserID != "" {
+		user, err := repo.GetDashboardUserByID(r.Context(), claims.UserID)
+		if err != nil || user == nil || user.IsActive != 1 || user.TokenVersion != claims.UTV {
+			return false, http.StatusUnauthorized, "Unauthorized: account is disabled or session expired"
+		}
+		claims.Role = user.Role
+		claims.Username = user.Username
+	}
+	role := claims.Role
+	if role == "" {
+		role = "admin"
+	}
+	if role != "user" {
+		return true, 0, ""
+	}
+	if userRoleAllowedPath(r.URL.Path, r.Method) {
+		return true, 0, ""
+	}
+	return false, http.StatusForbidden, "Forbidden: user account can only view Usage & Analytics"
+}
+
 // RequireConsoleLogAuth gates console-log APIs to dashboard sessions or the
 // local CLI token. Engine client API keys never grant access to operational
 // logs, and requireLogin=false still allows an unauthenticated local dashboard.
 func RequireConsoleLogAuth(repo *db.Repo) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ok, status, msg := sessionRoleGate(repo, r); !ok {
+				handlerutil.WriteJSONError(w, status, msg)
+				return
+			}
 			if !auth.RequireLogin(repo) ||
 				auth.SessionValid(r) ||
 				auth.ValidCLIToken(r.Header.Get(auth.CLITokenHeader)) {
@@ -163,9 +230,17 @@ func CallerIsDashboardPrivileged(repo *db.Repo, r *http.Request) bool {
 // /api/version/update and /admin/health/reset, whose handlers verify no
 // credential of their own, so accepting the header by presence there turned an
 // arbitrary header into remote shutdown, remote self-update, and a health reset.
-func RequireAdminAuth() func(http.Handler) http.Handler {
+func RequireAdminAuth(repo *db.Repo) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ok, status, msg := sessionRoleGate(repo, r); !ok {
+				handlerutil.WriteJSONError(w, status, msg)
+				return
+			}
+			if claims := auth.SessionClaimSet(r); claims != nil && claims.Role == "user" {
+				handlerutil.WriteJSONError(w, http.StatusForbidden, "Forbidden: admin account required")
+				return
+			}
 			if auth.SessionValid(r) ||
 				auth.ValidCLIToken(r.Header.Get(auth.CLITokenHeader)) ||
 				allowsPasswordHeader(r.URL.Path) && r.Header.Get(DashboardPasswordHeader) != "" {
@@ -180,6 +255,10 @@ func RequireAdminAuth() func(http.Handler) http.Handler {
 func RequireDashboardAuth(repo *db.Repo) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ok, status, msg := sessionRoleGate(repo, r); !ok {
+				handlerutil.WriteJSONError(w, status, msg)
+				return
+			}
 			// Always-protected routes strictly require valid session cookie or CLI token (upstream parity).
 			// API keys and requireLogin=false are forbidden here. The dashboard
 			// password header is admitted only on the backup download, which
@@ -201,6 +280,14 @@ func RequireDashboardAuth(repo *db.Repo) func(http.Handler) http.Handler {
 				// with buttons that can only ever answer 401. An install that
 				// requires a login keeps the full gate above.
 				if storageMaintenancePaths[r.URL.Path] && !auth.RequireLogin(repo) {
+					next.ServeHTTP(w, r)
+					return
+				}
+				// Account setup has the same shape: with login off there is no
+				// session, yet the Settings card still has to list/create the first
+				// account. Once account login is enabled RequireLogin is true, so
+				// this exception disappears immediately.
+				if strings.HasPrefix(r.URL.Path, "/api/accounts") && !auth.RequireLogin(repo) {
 					next.ServeHTTP(w, r)
 					return
 				}

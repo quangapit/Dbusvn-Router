@@ -267,6 +267,8 @@ type SettingsData struct {
 	LLMTrimEnabled    bool `json:"llmtrimEnabled"`
 	ToolTrimEnabled   bool `json:"tooltrimEnabled"`
 	ToolTrimMaxTokens int  `json:"tooltrimMaxTokens,omitempty"`
+	// AccountsEnabled turns the optional username/password account login on.
+	AccountsEnabled bool `json:"accountsEnabled,omitempty"`
 	// CompactEnabled folds tool outputs older than the protected head and tail
 	// of the conversation into head/tail stubs once the request exceeds the
 	// serving model's context budget. Off by default: like the other lossy
@@ -508,6 +510,7 @@ func DefaultSettings() *SettingsData {
 		LLMTrimEnabled:            false,
 		ToolTrimEnabled:           false,
 		ToolTrimMaxTokens:         512,
+		AccountsEnabled:           false,
 		AutoUpdate:                false,
 		AutoBackupEnabled:         true,
 		AutoBackupKeep:            7,

@@ -376,6 +376,28 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Get("/notifications", h.HandleGetNotifications)
 		r.Post("/notifications", h.HandleNotificationActions)
 
+		// Optional account login + level-2 backup password (admin only).
+		r.Get("/accounts", h.HandleListAccounts)
+		r.Post("/accounts", h.HandleCreateAccount)
+		r.Post("/accounts/enable", h.HandleEnableAccounts)
+		r.Post("/accounts/disable", h.HandleDisableAccounts)
+		r.Get("/accounts/{id}/api-key", h.HandleGetAccountAPIKey)
+		r.Put("/accounts/{id}/api-key", h.HandleSaveAccountAPIKey)
+		r.Get("/accounts/{id}/api-keys", h.HandleListAccountAPIKeys)
+		r.Post("/accounts/{id}/api-keys", h.HandleCreateAccountAPIKey)
+		r.Put("/accounts/{id}/api-keys/{keyId}", h.HandleUpdateAccountAPIKey)
+		r.Delete("/accounts/{id}/api-keys/{keyId}", h.HandleDeleteAccountAPIKey)
+		r.Get("/accounts/{id}/usage", h.HandleAccountUsage)
+		r.Patch("/accounts/{id}", h.HandleUpdateAccount)
+		r.Delete("/accounts/{id}", h.HandleDeleteAccount)
+		r.Get("/user/endpoint", h.HandleGetUserEndpoint)
+		r.Get("/user/analytics", h.HandleGetUserAnalytics)
+		r.Get("/user/models", h.HandleGetUserModels)
+		r.Get("/user/keys", h.HandleListUserKeys)
+		r.Post("/user/keys", h.HandleCreateUserKey)
+		r.Delete("/user/keys/{keyId}", h.HandleDeleteUserKey)
+		r.Post("/security/backup-password", h.HandleBackupPassword)
+
 		// TOTP second factor for dashboard login (issue #2663).
 		r.Get("/auth/totp", h.HandleAuthTotpGet)
 		r.Post("/auth/totp", h.HandleAuthTotpPost)

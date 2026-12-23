@@ -102,6 +102,11 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	// temp_budget_expiry); mirrors SQLite's goOnlyColumns entries.
 	{"apiKeys", "tempBudgetIncreaseMicros", "INTEGER DEFAULT 0"},
 	{"apiKeys", "tempBudgetExpiry", "TEXT DEFAULT ''"},
+	{"apiKeys", "ownerUserId", "TEXT DEFAULT ''"},
+	{"apiKeys", "parentKeyId", "TEXT DEFAULT ''"},
+	{"apiKeys", "refreshDays", "INTEGER DEFAULT 0"},
+	{"apiKeys", "refreshHours", "INTEGER DEFAULT 0"},
+	{"apiKeys", "refreshedAt", "TEXT DEFAULT ''"},
 }
 
 type pgColumn struct {

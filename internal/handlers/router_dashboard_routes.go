@@ -446,6 +446,28 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Get("/api/settings/webhook-events", dashH.HandleGetWebhookEvents)
 	r.Post("/api/settings/webhook-events", dashH.HandleUpdateWebhookEvents)
 
+	// Optional account login + level-2 backup password (admin only).
+	r.Get("/api/accounts", dashH.HandleListAccounts)
+	r.Post("/api/accounts", dashH.HandleCreateAccount)
+	r.Post("/api/accounts/enable", dashH.HandleEnableAccounts)
+	r.Post("/api/accounts/disable", dashH.HandleDisableAccounts)
+	r.Get("/api/accounts/{id}/api-key", dashH.HandleGetAccountAPIKey)
+	r.Put("/api/accounts/{id}/api-key", dashH.HandleSaveAccountAPIKey)
+	r.Get("/api/accounts/{id}/api-keys", dashH.HandleListAccountAPIKeys)
+	r.Post("/api/accounts/{id}/api-keys", dashH.HandleCreateAccountAPIKey)
+	r.Put("/api/accounts/{id}/api-keys/{keyId}", dashH.HandleUpdateAccountAPIKey)
+	r.Delete("/api/accounts/{id}/api-keys/{keyId}", dashH.HandleDeleteAccountAPIKey)
+	r.Get("/api/accounts/{id}/usage", dashH.HandleAccountUsage)
+	r.Patch("/api/accounts/{id}", dashH.HandleUpdateAccount)
+	r.Delete("/api/accounts/{id}", dashH.HandleDeleteAccount)
+	r.Get("/api/user/endpoint", dashH.HandleGetUserEndpoint)
+	r.Get("/api/user/analytics", dashH.HandleGetUserAnalytics)
+	r.Get("/api/user/models", dashH.HandleGetUserModels)
+	r.Get("/api/user/keys", dashH.HandleListUserKeys)
+	r.Post("/api/user/keys", dashH.HandleCreateUserKey)
+	r.Delete("/api/user/keys/{keyId}", dashH.HandleDeleteUserKey)
+	r.Post("/api/security/backup-password", dashH.HandleBackupPassword)
+
 	// TOTP second factor for dashboard login (issue #2663). Operator control +
 	// credential material (the setup response carries the pending secret), so
 	// it is always-protected: session cookie or CLI token, never a client API

@@ -30,6 +30,7 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 	applyPromptSettings(s, raw)
 	applyHeadroomSettings(s, raw)
 	applyCompressionPluginSettings(s, raw)
+	applyAccountSettings(s, raw)
 	applyCacheSettings(s, raw)
 	applyObservabilitySettings(s, raw)
 	applyFallbackSettings(s, raw)
@@ -56,6 +57,12 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 // Unknown values keep the defaults, and the ToolTrim budget is clamped to a
 // sane range so a malformed settings payload cannot turn every tool result
 // into an empty string or disable compression.
+func applyAccountSettings(s *SettingsData, raw map[string]any) {
+	if v, ok := raw["accountsEnabled"].(bool); ok {
+		s.AccountsEnabled = v
+	}
+}
+
 func applyCompressionPluginSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["llmtrimEnabled"].(bool); ok {
 		s.LLMTrimEnabled = v

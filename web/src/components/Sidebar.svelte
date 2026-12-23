@@ -28,6 +28,7 @@
     updateInfo = $bindable(null),
     hiddenNav,
     navOrder,
+    allowedTabs,
     brandName = '',
     brandLogo = '',
   }: {
@@ -43,6 +44,7 @@
     updateInfo?: SystemVersionInfo | null
     hiddenNav?: string[]
     navOrder?: string[]
+    allowedTabs?: string[]
     brandName?: string
     brandLogo?: string
   } = $props()
@@ -175,7 +177,22 @@
 
   // The sidebar and the Settings > Sidebar switch read the same entry list
   // (web/src/lib/nav.ts), so a hidden entry is hidden in both.
-  const navGroups = $derived(orderedNavGroups(hiddenNav, navOrder))
+  const navGroups = $derived(
+    allowedTabs
+      ? orderedNavGroups(hiddenNav, navOrder)
+          .map((group) => {
+            const entries = group.entries.flatMap((entry) => {
+              if (entry.kind === 'link') {
+                return allowedTabs.includes(entry.id) ? [entry] : []
+              }
+              const children = entry.children.filter((child) => allowedTabs.includes(child.id))
+              return children.length ? [{ ...entry, children }] : []
+            })
+            return { ...group, entries }
+          })
+          .filter((group) => group.entries.length > 0)
+      : orderedNavGroups(hiddenNav, navOrder)
+  )
   // Favorites: the pinned rows, drawn above the groups. The section is off
   // when the operator turns it off in Settings, and empty until they pin
   // something, so an untouched install shows no change.
@@ -217,7 +234,11 @@
   // A pinned row the operator later hid is not drawn: the hide list is the
   // stronger statement, and the pin survives for when the entry comes back.
   const visiblePins = $derived(
-    pinnedRows.filter((entry) => !(hiddenNav ?? []).includes(entry.id))
+    pinnedRows.filter(
+      (entry) =>
+        !(hiddenNav ?? []).includes(entry.id) &&
+        (!allowedTabs || allowedTabs.includes(entry.id)),
+    )
   )
 </script>
 

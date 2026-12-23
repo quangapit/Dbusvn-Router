@@ -487,6 +487,9 @@ export interface FreebuffSessionStatusResponse {
 }
 export interface RequireLoginResponse {
   requireLogin: boolean
+  accountsEnabled?: boolean
+  role?: 'admin' | 'user' | ''
+  username?: string
   tunnelDashboardAccess?: boolean
   tunnelUrl?: string
   tailscaleUrl?: string
@@ -498,6 +501,8 @@ export interface RequireLoginResponse {
 export interface LoginResponse {
   success: boolean
   mustChangePassword?: boolean
+  role?: 'admin' | 'user'
+  username?: string
   error?: string
   retryAfter?: number
   resetHint?: string

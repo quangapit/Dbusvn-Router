@@ -19,6 +19,9 @@ const authEndpoints = {
         const data = await res.json()
         return {
           requireLogin: !!data.requireLogin,
+          accountsEnabled: !!data.accountsEnabled,
+          role: data.role || '',
+          username: data.username || '',
           tunnelDashboardAccess: !!data.tunnelDashboardAccess,
           tunnelUrl: data.tunnelUrl,
           tailscaleUrl: data.tailscaleUrl,
@@ -32,6 +35,9 @@ const authEndpoints = {
         const data = await res.json()
         return {
           requireLogin: !!data.requireLogin,
+          accountsEnabled: !!data.accountsEnabled,
+          role: data.role || '',
+          username: data.username || '',
           hasPassword: !!data.hasPassword,
           authMode: data.authMode,
           authenticated: !!data.authenticated,
@@ -50,12 +56,18 @@ const authEndpoints = {
   },
   setup: async (
     password: string,
-    advancedMode?: boolean
+    advancedMode?: boolean,
+    enableAccounts?: boolean,
+    adminUsername?: string
   ): Promise<{ success: boolean; error?: string }> => {
     const res = await fetch('/api/setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password, ...(advancedMode === undefined ? {} : { advancedMode }) }),
+      body: JSON.stringify({
+        password,
+        ...(advancedMode === undefined ? {} : { advancedMode }),
+        ...(enableAccounts ? { enableAccounts: true, adminUsername: adminUsername || '' } : {}),
+      }),
     })
     if (res.ok) {
       sessionStorage.setItem('dbusvn_auth', 'true')
@@ -92,12 +104,18 @@ const authEndpoints = {
     } catch {}
     return { success: false, error: errText }
   },
-  login: async (password: string, newPassword?: string, totpCode?: string): Promise<LoginResponse> => {
+  login: async (
+    password: string,
+    newPassword?: string,
+    totpCode?: string,
+    username?: string
+  ): Promise<LoginResponse> => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         password,
+        ...(username ? { username } : {}),
         ...(newPassword ? { newPassword } : {}),
         ...(totpCode ? { totpCode } : {}),
       }),

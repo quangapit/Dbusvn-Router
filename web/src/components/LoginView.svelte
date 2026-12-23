@@ -11,6 +11,7 @@
   } = $props()
 
   let language = $state(getLang())
+  let username = $state('')
   let password = $state('')
   let newPassword = $state('')
   let showPassword = $state(false)
@@ -24,6 +25,7 @@
   let totpRequired = $state(false)
   let hasPassword = $state<boolean | null>(null)
   let authMode = $state('password')
+  let accountsEnabled = $state(false)
   let ssoType = $state('oidc')
   let oidcConfigured = $state(false)
   let oidcLoginLabel = $state('Sign in with OIDC')
@@ -39,6 +41,8 @@
   // the sidebar as it always was. Neither touches the routes.
   let setupStep = $state<'password' | 'mode'>('password')
   let advancedChoice = $state(true)
+  let enableAccountsSetup = $state(false)
+  let adminUsernameSetup = $state('admin')
   // Show/hide toggles for the two wizard password fields, mirroring the login
   // form's eye button: a long generated password is easier to confirm when it
   // can be read back.
@@ -89,6 +93,7 @@
           return
         }
         hasPassword = !!data.hasPassword
+        accountsEnabled = data.accountsEnabled === true
         // The wizard applies only on a fresh install opened from the machine
         // itself: no stored hash, no INITIAL_PASSWORD, loopback peer. A remote
         // browser on a fresh install sees the normal login (the server refuses
@@ -150,14 +155,14 @@
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault()
-    if (!password.trim() || isLoading || retryAfter > 0) return
+    if ((accountsEnabled && !username.trim()) || !password.trim() || isLoading || retryAfter > 0) return
 
     isLoading = true
     errorMessage = ''
     resetHint = ''
 
     try {
-      const res = await api.login(password, undefined, totpCode || undefined)
+      const res = await api.login(password, undefined, totpCode || undefined, accountsEnabled ? username.trim() : undefined)
       if (res.success) {
         if (onSuccess) {
           onSuccess()
@@ -268,7 +273,7 @@
     isLoading = true
     errorMessage = ''
     try {
-      const res = await api.setup(newPassword, advancedChoice)
+      const res = await api.setup(newPassword, advancedChoice, enableAccountsSetup, adminUsernameSetup.trim() || 'admin')
       if (res.success) {
         firstRun = false
         if (onSuccess) {
@@ -334,6 +339,8 @@
             Sign in with SAML 2.0 Single Sign-On
           {:else if oidcAvailable}
             Sign in with your OIDC provider to access the dashboard
+          {:else if accountsEnabled}
+            Sign in with your username and password
           {:else}
             Enter your password to access the dashboard
           {/if}
@@ -466,6 +473,35 @@
                   </span>
                 </label>
               </fieldset>
+              <div class="rounded-[10px] border border-border-subtle bg-surface p-3">
+                <label class="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    class="mt-0.5"
+                    bind:checked={enableAccountsSetup}
+                  />
+                  <span class="flex flex-col gap-0.5">
+                    <span class="text-sm font-medium text-text-main">Enable account login (optional)</span>
+                    <span class="text-xs text-text-muted">
+                      Adds admin/user accounts and role restrictions. Off by default; can be
+                      installed or removed later in Settings &rarr; Security &amp; Password.
+                    </span>
+                  </span>
+                </label>
+                {#if enableAccountsSetup}
+                  <div class="mt-3 flex flex-col gap-1">
+                    <label for="setup-admin-username" class="text-xs font-medium text-text-main">Admin username</label>
+                    <input
+                      id="setup-admin-username"
+                      type="text"
+                      bind:value={adminUsernameSetup}
+                      placeholder="admin"
+                      class="w-full py-2 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    />
+                    <span class="text-[11px] text-text-muted">Uses the password you entered above.</span>
+                  </div>
+                {/if}
+              </div>
               {#if errorMessage}
                 <p class="text-xs text-red-500">{errorMessage}</p>
               {/if}
@@ -569,6 +605,21 @@
                   </p>
                 {/if}
 
+                {#if accountsEnabled}
+                  <div class="flex flex-col gap-2">
+                    <label for="login-username" class="text-sm font-medium text-text-main">Username</label>
+                    <input
+                      id="login-username"
+                      type="text"
+                      autocomplete="username"
+                      placeholder="Enter username"
+                      bind:value={username}
+                      required
+                      data-login-focus
+                      class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    />
+                  </div>
+                {/if}
                 <div class="flex flex-col gap-2">
                   <label for="login-password" class="text-sm font-medium text-text-main">Password</label>
                   <div class="relative">
@@ -578,7 +629,7 @@
                       placeholder="Enter password"
                       bind:value={password}
                       required
-                      data-login-focus
+                      data-login-focus={accountsEnabled ? undefined : ''}
                       class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
                     />
                     <button
@@ -621,7 +672,7 @@
 
                 <button
                   type="submit"
-                  disabled={isLoading || !password || retryAfter > 0}
+                  disabled={isLoading || !password || (accountsEnabled && !username.trim()) || retryAfter > 0}
                   class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {#if isLoading}
@@ -634,10 +685,12 @@
                   {/if}
                 </button>
 
-                <p class="text-xs text-center text-text-muted mt-2">
-                  Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
-                </p>
-                {#if hasPassword === false}
+                {#if !accountsEnabled}
+                  <p class="text-xs text-center text-text-muted mt-2">
+                    Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
+                  </p>
+                {/if}
+                {#if hasPassword === false && !accountsEnabled}
                   <p class="text-xs text-center text-amber-600 dark:text-amber-400">
                     Security risk: no password set. You will be asked to set one when logging in remotely.
                   </p>

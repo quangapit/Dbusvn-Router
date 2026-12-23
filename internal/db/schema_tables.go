@@ -20,6 +20,26 @@ func coreSchema() []tableDef {
 			},
 		},
 		{
+			name: "dashboard_users",
+			columns: [][2]string{
+				{"id", "TEXT PRIMARY KEY"},
+				{"username", "TEXT UNIQUE NOT NULL"},
+				{"passwordHash", "TEXT NOT NULL"},
+				{"role", "TEXT NOT NULL DEFAULT 'user'"},
+				{"isActive", "INTEGER NOT NULL DEFAULT 1"},
+				{"tokenVersion", "INTEGER NOT NULL DEFAULT 0"},
+				{"apiKeyId", "TEXT NOT NULL DEFAULT ''"},
+				{"apiKeyRefreshDays", "INTEGER NOT NULL DEFAULT 0"},
+				{"apiKeyRefreshHours", "INTEGER NOT NULL DEFAULT 0"},
+				{"apiKeyRefreshedAt", "TEXT NOT NULL DEFAULT ''"},
+				{"createdAt", "TEXT NOT NULL"},
+				{"updatedAt", "TEXT NOT NULL"},
+			},
+			indexes: []string{
+				"CREATE UNIQUE INDEX IF NOT EXISTS idx_dashboard_users_username ON dashboard_users(username)",
+			},
+		},
+		{
 			name: "providerConnections",
 			columns: [][2]string{
 				{"id", "TEXT PRIMARY KEY"},
@@ -76,6 +96,11 @@ func coreSchema() []tableDef {
 				{"name", "TEXT"},
 				{"machineId", "TEXT"},
 				{"isActive", "INTEGER DEFAULT 1"},
+				{"ownerUserId", "TEXT DEFAULT ''"},
+				{"parentKeyId", "TEXT DEFAULT ''"},
+				{"refreshDays", "INTEGER DEFAULT 0"},
+				{"refreshHours", "INTEGER DEFAULT 0"},
+				{"refreshedAt", "TEXT DEFAULT ''"},
 				{"createdAt", "TEXT NOT NULL"},
 			},
 			indexes: []string{

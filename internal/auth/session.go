@@ -56,6 +56,9 @@ func RequireLogin(repo *db.Repo) bool {
 	if err != nil || raw == nil {
 		return true
 	}
+	if accounts, _ := raw["accountsEnabled"].(bool); accounts {
+		return true
+	}
 	v, ok := raw["requireLogin"]
 	if !ok {
 		return true
@@ -116,14 +119,20 @@ func SessionTTLValue(value string) (time.Duration, bool) {
 // iat/exp are added here so a token can be validated statelessly.
 type SessionClaims struct {
 	Authenticated bool   `json:"authenticated"`
-	Oidc          bool   `json:"oidc,omitempty"`
-	OidcName      string `json:"oidcName,omitempty"`
-	OidcEmail     string `json:"oidcEmail,omitempty"`
-	Saml          bool   `json:"saml,omitempty"`
-	SamlName      string `json:"samlName,omitempty"`
-	SamlEmail     string `json:"samlEmail,omitempty"`
-	Iat           int64  `json:"iat"`
-	Exp           int64  `json:"exp"`
+	UserID        string `json:"uid,omitempty"`
+	Username      string `json:"un,omitempty"`
+	Role          string `json:"role,omitempty"`
+	// UTV is the per-account token version; changing an account password,
+	// role or active flag bumps it and invalidates that account's sessions.
+	UTV       int    `json:"utv,omitempty"`
+	Oidc      bool   `json:"oidc,omitempty"`
+	OidcName  string `json:"oidcName,omitempty"`
+	OidcEmail string `json:"oidcEmail,omitempty"`
+	Saml      bool   `json:"saml,omitempty"`
+	SamlName  string `json:"samlName,omitempty"`
+	SamlEmail string `json:"samlEmail,omitempty"`
+	Iat       int64  `json:"iat"`
+	Exp       int64  `json:"exp"`
 	// TV is the revocation epoch the token was issued at; PH is a fingerprint
 	// of the stored password hash. A password change bumps the epoch and
 	// changes the fingerprint, so every token issued before it stops verifying.
@@ -227,6 +236,10 @@ func SignWith(secret string, now time.Time, extra SessionClaims, ttl time.Durati
 	epoch := sessionEpochNow()
 	payload, err := json.Marshal(SessionClaims{
 		Authenticated: true,
+		UserID:        extra.UserID,
+		Username:      extra.Username,
+		Role:          extra.Role,
+		UTV:           extra.UTV,
 		Oidc:          extra.Oidc,
 		OidcName:      extra.OidcName,
 		OidcEmail:     extra.OidcEmail,

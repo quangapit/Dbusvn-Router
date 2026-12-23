@@ -174,18 +174,56 @@ func (h *DashboardHandler) HandlePostSetup(w http.ResponseWriter, r *http.Reques
 		})
 		return
 	}
+	// Optional module: ask during first-run setup whether account login is
+	// wanted. Off by default; enabling creates the first admin account using
+	// the password just chosen.
+	enableAccounts, _ := body["enableAccounts"].(bool)
+	adminUsername, _ := body["adminUsername"].(string)
+	adminUsername = strings.TrimSpace(adminUsername)
+	if enableAccounts && adminUsername == "" {
+		adminUsername = "admin"
+	}
+	if enableAccounts {
+		if err := validateAccountUsername(adminUsername); err != nil {
+			noStore(w)
+			handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+	}
+
 	// The wizard's second question: is this gateway for one person, or for
 	// keys someone else spends? Personal fills the sidebar hide list so the
 	// first screen after login already matches the mode; Advanced writes no
 	// hide list, so the deployment keeps every entry it always had.
-	updates := map[string]any{"password": string(hashed)}
+	updates := map[string]any{"password": string(hashed), "accountsEnabled": enableAccounts}
 	if !advanced {
 		if nav := normalizeNavVisibility(map[string]any{"hidden": personalModeHiddenNav}); nav != nil {
 			updates[navVisibilitySettingKey] = nav
 		}
 	}
+	var adminAccount *db.DashboardUser
+	if enableAccounts {
+		adminAccount = &db.DashboardUser{
+			Username:     adminUsername,
+			PasswordHash: string(hashed),
+			Role:         "admin",
+			IsActive:     1,
+		}
+		if err := h.Repo.CreateDashboardUser(r.Context(), adminAccount); err != nil {
+			noStore(w)
+			handlerutil.WriteJSON(w, http.StatusInternalServerError, map[string]any{
+				"success": false,
+				"error":   err.Error(),
+			})
+			return
+		}
+		updates["requireLogin"] = true
+	}
 
 	if err := h.Repo.UpdateSettingsRaw(updates); err != nil {
+		if adminAccount != nil {
+			_ = h.Repo.DeleteDashboardUser(r.Context(), adminAccount.ID)
+		}
 		noStore(w)
 		handlerutil.WriteJSON(w, http.StatusInternalServerError, map[string]any{
 			"success": false,
@@ -199,7 +237,16 @@ func (h *DashboardHandler) HandlePostSetup(w http.ResponseWriter, r *http.Reques
 	h.refreshSessionEpoch()
 
 	ttl := auth.SessionTTL(h.Repo)
-	token, err := auth.Sign(auth.Secret(), time.Now(), ttl)
+	claims := auth.SessionClaims{}
+	if adminAccount != nil {
+		claims = auth.SessionClaims{
+			UserID:   adminAccount.ID,
+			Username: adminAccount.Username,
+			Role:     adminAccount.Role,
+			UTV:      adminAccount.TokenVersion,
+		}
+	}
+	token, err := auth.SignWith(auth.Secret(), time.Now(), claims, ttl)
 	if err != nil {
 		noStore(w)
 		handlerutil.WriteJSON(w, http.StatusInternalServerError, map[string]any{
@@ -211,7 +258,10 @@ func (h *DashboardHandler) HandlePostSetup(w http.ResponseWriter, r *http.Reques
 	auth.SetCookie(w, r, token, ttl)
 	h.RecordLogin(r, http.StatusOK, token)
 	noStore(w)
-	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
+	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
+		"success":         true,
+		"accountsEnabled": enableAccounts,
+	})
 }
 
 // readSetupBody reads the setup POST body with a hard bound. The sibling

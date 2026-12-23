@@ -101,10 +101,22 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 	password, _ := payload["password"].(string)
 	delete(payload, "password")
 
-	if !trustedRequest(r) && !h.verifyDashboardPassword(password) &&
-		!h.verifyDashboardPassword(r.Header.Get(passwordHeader)) {
-		writePlainError(w, http.StatusUnauthorized, "Invalid password")
-		return
+	if !trustedRequest(r) {
+		raw := settingsOrEmpty(h)
+		ok := false
+		if hasBackupPassword(raw) || rawAccountsEnabled(raw) {
+			if password != "" {
+				ok = h.verifyBackupPassword(r, password)
+			} else {
+				ok = h.verifyBackupPassword(r, r.Header.Get(passwordHeader))
+			}
+		} else {
+			ok = h.verifyDashboardPassword(password) || h.verifyDashboardPassword(r.Header.Get(passwordHeader))
+		}
+		if !ok {
+			writePlainError(w, http.StatusUnauthorized, "Invalid password")
+			return
+		}
 	}
 
 	scope, err := scopeFromPayload(payload)
@@ -402,6 +414,10 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 				restored[k] = v
 			}
 		}
+		// Old backups may carry accountsEnabled; the account rows are not in
+		// the payload, so restoring the flag would leave an account login with
+		// no accounts. Restore falls back to master-password mode.
+		delete(restored, "accountsEnabled")
 		b, err := json.Marshal(restored)
 		if err != nil {
 			return nil, err

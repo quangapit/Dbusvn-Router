@@ -471,6 +471,8 @@ export interface Settings {
   llmtrimEnabled?: boolean
   tooltrimEnabled?: boolean
   tooltrimMaxTokens?: number
+  accountsEnabled?: boolean
+  hasBackupPassword?: boolean
   /**
    * Context compaction: folds tool outputs behind the protected head and tail
    * of the conversation into head/tail stubs once the request outgrows the

@@ -193,6 +193,7 @@ func ProvideServer(p ServerParams) *http.Server {
 			// immediate boot tick keeps the boot-pass behavior, and every run is
 			// visible under GET /api/jobs with its last-run status.
 			dashboard.StartJobRegistry(shutdown.Context(), p.Repo)
+			dashboard.StartUserAPIKeyRotation(shutdown.Context(), p.Repo)
 
 			log.Printf("dbusvn-router Proxy (%s) starting on port %d", updater.CurrentVersion, p.Config.Port)
 

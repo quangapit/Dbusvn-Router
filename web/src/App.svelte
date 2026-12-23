@@ -16,6 +16,9 @@
   import OAuthCallbackView from './components/connections/OAuthCallbackView.svelte'
   import EndpointView from './components/EndpointView.svelte'
   import LoginView from './components/LoginView.svelte'
+  import UserEndpointView from './components/UserEndpointView.svelte'
+  import UserAnalyticsView from './components/UserAnalyticsView.svelte'
+  import UserModelsView from './components/UserModelsView.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import UpdateModal from './components/UpdateModal.svelte'
   import type { SystemVersionInfo } from './api/client'
@@ -69,6 +72,10 @@
   // True once the boot fetch has resolved, so the visibility guard can tell
   // "this deployment stores no hide list" from "the list has not arrived yet".
   let settingsLoaded = $state(false)
+  let currentUserRole = $state<'admin' | 'user'>('admin')
+  let currentUsername = $state('')
+  let accountsEnabled = $state(false)
+  const USER_ALLOWED_TABS: ActiveTab[] = ['analytics', 'endpoint', 'models']
 
   $effect(() => {
     if (settingsLoaded) applyBrandingFavicon(settings.trayIcon)
@@ -79,10 +86,20 @@
   // (web/src/lib/nav.ts).
   let hiddenNav = $derived(normalizeHiddenNav(settings.navVisibility))
   let navOrder = $derived(normalizeNavOrder(settings.navVisibility))
+  // Role=user accounts are read-only Usage & Analytics viewers: hide every
+  // other destination regardless of what the admin configured.
+  let effectiveHiddenNav = $derived(
+    currentUserRole === 'user'
+      ? normalizeHiddenNav([
+          ...hiddenNav,
+          ...NAV_ORDER.filter((id) => !USER_ALLOWED_TABS.includes(id as ActiveTab)),
+        ])
+      : hiddenNav
+  )
 
   // Mirror the list for the components that read it outside the settings flow
   // (the API-key editor drops its Plan field with the entry).
-  $effect(() => setHiddenNavEntries(hiddenNav))
+  $effect(() => setHiddenNavEntries(effectiveHiddenNav))
   // The pinned entries are a per-operator localStorage preference, read once
   // against this build's ids so an entry removed from nav.ts leaves no pin
   // that renders nothing.
@@ -97,8 +114,8 @@
   // since made visible.
   $effect(() => {
     if (!settingsLoaded) return
-    if (isNavHidden(activeTab, hiddenNav)) {
-      navigate('endpoint', true)
+    if (isNavHidden(activeTab, effectiveHiddenNav)) {
+      navigate(currentUserRole === 'user' ? 'analytics' : 'endpoint', true)
     }
   })
 
@@ -132,6 +149,10 @@
   )
 
   function navigate(tab: ActiveTab, replace = false, providerId?: string | null) {
+    if (currentUserRole === 'user' && !USER_ALLOWED_TABS.includes(tab)) {
+      tab = 'analytics'
+      providerId = null
+    }
     activeTab = tab
     selectedMedia = null
     if (tab === 'connections') {
@@ -175,6 +196,23 @@
   }
 
   async function loadData() {
+    // Role=user accounts cannot see providers, keys or combos; only the
+    // settings read (branding/currency) is allowed by the server.
+    if (currentUserRole === 'user') {
+      try {
+        const settingsRes = await api.getSettings().catch((): Settings => ({}))
+        connections = []
+        providerNodes = []
+        combos = []
+        apiKeys = []
+        settings = settingsRes
+        setDisplayCurrency(settingsRes.displayCurrency)
+      } finally {
+        settingsLoaded = true
+        isLoading = false
+      }
+      return
+    }
     // The provider catalog is the one input no provider view can render without:
     // every card reads its icon, colour and category from it. It is fetched
     // here, inside the authenticated branch, rather than at module scope,
@@ -215,6 +253,9 @@
     try {
       const authStatus = await api.checkRequireLogin()
       requireLogin = !!authStatus.requireLogin
+      accountsEnabled = !!authStatus.accountsEnabled
+      currentUsername = authStatus.username || ''
+      currentUserRole = authStatus.role === 'user' ? 'user' : 'admin'
       if (requireLogin) {
         // When login is required, only the server-verified session cookie is authoritative.
         isAuthenticatedState = !!authStatus.authenticated
@@ -279,7 +320,9 @@
         }
       } else {
         if (activeTab === 'login') {
-          navigate('endpoint', true)
+          navigate(currentUserRole === 'user' ? 'analytics' : 'endpoint', true)
+        } else if (currentUserRole === 'user' && !USER_ALLOWED_TABS.includes(activeTab)) {
+          navigate('analytics', true)
         }
         loadData()
       }
@@ -441,10 +484,12 @@
   <LoginView
     onSuccess={() => {
       isAuthenticatedState = true
-      loadData()
-      if (activeTab === 'login') {
-        navigate('endpoint')
-      }
+      void checkAuth().then(() => {
+        loadData()
+        if (activeTab === 'login') {
+          navigate(currentUserRole === 'user' ? 'analytics' : 'endpoint')
+        }
+      })
     }}
   />
 {:else}
@@ -522,7 +567,8 @@
         onClose={() => (isMobileMenuOpen = false)}
         bind:showUpdateModal={isUpdateModalOpen}
         bind:updateInfo={systemUpdateInfo}
-        hiddenNav={hiddenNav}
+        hiddenNav={effectiveHiddenNav}
+        allowedTabs={currentUserRole === 'user' ? USER_ALLOWED_TABS : undefined}
         navOrder={navOrder}
         brandName={settings.appName || ''}
         brandLogo={settings.appLogoUrl || ''}
@@ -536,7 +582,8 @@
       currentVersion={systemVersion}
     />
     <!-- Global search: Ctrl+K / Cmd+K, or the button in the top bar. -->
-    <CommandPalette
+    {#if currentUserRole !== 'user'}
+      <CommandPalette
       bind:isOpen={isPaletteOpen}
       onClose={() => (isPaletteOpen = false)}
       onNavigate={(route) => {
@@ -549,6 +596,7 @@
         selectedMedia = parseMediaProvider(route)
       }}
     />
+    {/if}
 
     <!-- Main Viewport (TopBar + Scrollable Canvas) -->
     <div class="flex-1 flex flex-col min-w-0 h-full relative isolate">
@@ -557,8 +605,12 @@
 
       <TopBar
         {activeTab}
-        pageTitle={pageMeta[activeTab]?.title}
-        pageDescription={pageMeta[activeTab]?.description}
+        pageTitle={currentUserRole === 'user' && activeTab === 'models'
+          ? 'Model được phép dùng'
+          : pageMeta[activeTab]?.title}
+        pageDescription={currentUserRole === 'user' && activeTab === 'models'
+          ? 'Danh sách model admin cho phép tài khoản này sử dụng'
+          : pageMeta[activeTab]?.description}
         selectedProvider={selectedProviderMeta}
         onBackToProviders={() => navigate('connections', false, null)}
         onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}
@@ -586,7 +638,11 @@
             </div>
           {:else}
             {#if activeTab === 'endpoint'}
-              <EndpointView {apiKeys} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
+              {#if currentUserRole === 'user'}
+                <UserEndpointView />
+              {:else}
+                <EndpointView {apiKeys} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
+              {/if}
             {:else if activeTab === 'playground'}
               {#await lazyViews.playground()}{@render viewLoading()}{:then { default: PlaygroundView }}
                 <PlaygroundView />
@@ -608,19 +664,27 @@
                 />
               {/await}
             {:else if activeTab === 'models'}
-              {#await lazyViews.models()}{@render viewLoading()}{:then { default: ModelsView }}
-                <ModelsView onOpenProviders={() => navigate('connections')} />
-              {/await}
+              {#if currentUserRole === 'user'}
+                <UserModelsView />
+              {:else}
+                {#await lazyViews.models()}{@render viewLoading()}{:then { default: ModelsView }}
+                  <ModelsView onOpenProviders={() => navigate('connections')} />
+                {/await}
+              {/if}
             {:else if activeTab === 'combos'}
               {#await lazyViews.combos()}{@render viewLoading()}{:then { default: CombosView }}
                 <CombosView {combos} {connections} {providerNodes} onRefresh={loadData} bind:isCreatingOpen={isCreateComboOpen} />
               {/await}
             {:else if activeTab === 'analytics' || activeTab === 'usage-cache' || activeTab === 'usage-compression'}
-              <!-- Cache and Compression Analytics are Usage sections (#200);
-                   AnalyticsView renders all four sections under one header. -->
-              {#await lazyViews.analytics()}{@render viewLoading()}{:then { default: AnalyticsView }}
-                <AnalyticsView {connections} {providerNodes} tab={activeTab} onNavigate={(next) => navigate(next)} />
-              {/await}
+              {#if currentUserRole === 'user'}
+                <UserAnalyticsView />
+              {:else}
+                <!-- Cache and Compression Analytics are Usage sections (#200);
+                     AnalyticsView renders all four sections under one header. -->
+                {#await lazyViews.analytics()}{@render viewLoading()}{:then { default: AnalyticsView }}
+                  <AnalyticsView {connections} {providerNodes} tab={activeTab} onNavigate={(next) => navigate(next)} />
+                {/await}
+              {/if}
             {:else if activeTab === 'quota'}
               {#await lazyViews.quota()}{@render viewLoading()}{:then { default: QuotaTrackerView }}
                 <QuotaTrackerView {connections} />

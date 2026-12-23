@@ -38,6 +38,7 @@ func (h *DashboardHandler) HandleAuthLogin(w http.ResponseWriter, r *http.Reques
 	defer r.Body.Close()
 
 	var payload struct {
+		Username    string `json:"username"`
 		Password    string `json:"password"`
 		NewPassword string `json:"newPassword"`
 		TotpCode    string `json:"totpCode"`
@@ -57,9 +58,12 @@ func (h *DashboardHandler) HandleAuthLogin(w http.ResponseWriter, r *http.Reques
 		writePlainError(w, http.StatusForbidden, msg)
 		return
 	}
+	if rawAccountsEnabled(raw) {
+		h.handleAccountLogin(w, r, payload.Username, payload.Password, payload.TotpCode, ip)
+		return
+	}
 
 	if h.verifyDashboardPassword(payload.Password) {
-		auth.RecordLoginSuccess(ip)
 		// The fresh-install guard runs before ANY post-login branch: a remote
 		// caller on the well-known default must not sidestep it by posting
 		// newPassword together with the default password (issue #2832,
@@ -99,6 +103,7 @@ func (h *DashboardHandler) HandleAuthLogin(w http.ResponseWriter, r *http.Reques
 			})
 			return
 		}
+		auth.RecordLoginSuccess(ip)
 		ttl := auth.SessionTTL(h.Repo)
 		token, err := auth.Sign(auth.Secret(), time.Now(), ttl)
 		if err != nil {
@@ -146,6 +151,18 @@ func (h *DashboardHandler) HandleAuthStatus(w http.ResponseWriter, r *http.Reque
 	raw := settingsOrEmpty(h)
 	claims := auth.SessionClaimSet(r)
 	displayName, loginMethod := "Password user", "Password"
+	role := ""
+	username := ""
+	if claims != nil {
+		role = claims.Role
+		username = claims.Username
+		if username != "" {
+			displayName = username
+		}
+	}
+	if role == "" && claims != nil {
+		role = "admin"
+	}
 	var oidcName, oidcEmail, samlName, samlEmail *string
 	var oidcLogin, samlLogin bool
 	if claims != nil {
@@ -164,15 +181,18 @@ func (h *DashboardHandler) HandleAuthStatus(w http.ResponseWriter, r *http.Reque
 	}
 	noStore(w)
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"requireLogin":   auth.RequireLogin(h.Repo),
-		"authMode":       stringOr(raw, "authMode", "password"),
-		"ssoType":        stringOr(raw, "ssoType", "oidc"),
-		"oidcConfigured": oidcConfigured(raw),
-		"oidcLoginLabel": loginLabel(raw, "oidcLoginLabel", "Sign in with OIDC"),
-		"samlConfigured": samlConfigured(raw),
-		"samlLoginLabel": loginLabel(raw, "samlLoginLabel", "Sign in with SAML SSO"),
-		"hasPassword":    hasStoredPassword(raw),
-		"requestIsLocal": nodeRequestIsLocal(r),
+		"requireLogin":    auth.RequireLogin(h.Repo),
+		"accountsEnabled": rawAccountsEnabled(raw),
+		"role":            role,
+		"username":        username,
+		"authMode":        stringOr(raw, "authMode", "password"),
+		"ssoType":         stringOr(raw, "ssoType", "oidc"),
+		"oidcConfigured":  oidcConfigured(raw),
+		"oidcLoginLabel":  loginLabel(raw, "oidcLoginLabel", "Sign in with OIDC"),
+		"samlConfigured":  samlConfigured(raw),
+		"samlLoginLabel":  loginLabel(raw, "samlLoginLabel", "Sign in with SAML SSO"),
+		"hasPassword":     hasStoredPassword(raw),
+		"requestIsLocal":  nodeRequestIsLocal(r),
 		// INITIAL_PASSWORD is a configured password path: when it is set, the
 		// operator already chose how the first login authenticates, so the
 		// first-run setup wizard must not replace the login form.
@@ -208,9 +228,22 @@ func (h *DashboardHandler) HandleRequireLogin(w http.ResponseWriter, r *http.Req
 	if v, ok := raw["tunnelDashboardAccess"].(bool); ok {
 		tunnelAccess = v
 	}
+	claims := auth.SessionClaimSet(r)
+	role := ""
+	username := ""
+	if claims != nil {
+		role = claims.Role
+		username = claims.Username
+		if role == "" {
+			role = "admin"
+		}
+	}
 	noStore(w)
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"requireLogin":          auth.RequireLogin(h.Repo),
+		"accountsEnabled":       rawAccountsEnabled(raw),
+		"role":                  role,
+		"username":              username,
 		"tunnelDashboardAccess": tunnelAccess,
 		"tunnelUrl":             stringOr(raw, "tunnelUrl", ""),
 		"tailscaleUrl":          stringOr(raw, "tailscaleUrl", ""),

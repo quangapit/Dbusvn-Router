@@ -32,6 +32,7 @@
   import RoutingStrategyCard from './profile/RoutingStrategyCard.svelte'
   import SsoCard from './profile/SsoCard.svelte'
   import BrandingCard from './profile/BrandingCard.svelte'
+  import AccountSecurityCard from './security/AccountSecurityCard.svelte'
   import { setDisplayCurrency } from '../lib/currency.svelte'
 
   interface Props {
@@ -842,8 +843,9 @@
             </p>
           </div>
           <Toggle
-            checked={requireLogin}
+            checked={requireLogin || !!settings.accountsEnabled}
             size="sm"
+            disabled={!!settings.accountsEnabled}
             label="Require a password for the dashboard"
             onChange={(val) => (requireLogin = val)}
           />
@@ -871,7 +873,7 @@
             onclick={() => (showPasswordFields = !showPasswordFields)}
             class="text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
           >
-            {showPasswordFields ? 'Hide Change Password' : 'Change Master Password'}
+            {showPasswordFields ? 'Hide Change Password' : settings.accountsEnabled ? 'Change Account Password' : 'Change Master Password'}
           </button>
 
           {#if showPasswordFields}
@@ -973,6 +975,7 @@
           {/if}
         </div>
       </div>
+      <AccountSecurityCard {settings} embedded />
     </Card>
     <SsoCard
       bind:authMode
@@ -1550,8 +1553,8 @@
         </p>
         <Input
           type="password"
-          label="Dashboard password"
-          placeholder="Enter password to authorize"
+          label="Backup / login password"
+          placeholder="Enter backup password, or current login password"
           bind:value={dbPassword}
         />
       </div>
