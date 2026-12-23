@@ -459,6 +459,9 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Post("/tokensaver/plugins/llmtrim/install", h.HandleInstallLLMTrim)
 		r.Post("/tokensaver/plugins/tooltrim/install", h.HandleInstallToolTrim)
 		r.Get("/tokensaver/plugins/tokenlean/check", h.HandleCheckTokenLean)
+		r.Get("/tokensaver/plugins/tokenlean/status", h.HandleTokenLeanStatus)
+		r.Post("/tokensaver/plugins/tokenlean/setup", h.HandleTokenLeanSetup)
+		r.Post("/tokensaver/plugins/tokenlean/stop", h.HandleTokenLeanStop)
 
 		// Tunnel & Tailscale
 		r.Get("/tunnel/status", h.HandleTunnelStatus)

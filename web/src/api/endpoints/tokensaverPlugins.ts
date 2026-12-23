@@ -7,11 +7,17 @@ export interface TokenSaverPluginInfo {
   python?: string
 }
 
-export interface TokenLeanCheck {
+export interface TokenLeanStatus {
   url: string
   reachable: boolean
   status?: number
   error?: string
+  installed: boolean
+  installing: boolean
+  setupError?: string
+  apiKey?: string
+  dockerAvailable: boolean
+  log?: string
 }
 
 const tokenSaverPluginsEndpoints = {
@@ -29,9 +35,19 @@ const tokenSaverPluginsEndpoints = {
       '/api/tokensaver/plugins/tooltrim/install',
       { method: 'POST' },
     ),
-  checkTokenLean: (url: string) =>
-    request<TokenLeanCheck>(
-      `/api/tokensaver/plugins/tokenlean/check?url=${encodeURIComponent(url)}`,
+  getTokenLeanStatus: (url: string) =>
+    request<TokenLeanStatus>(
+      `/api/tokensaver/plugins/tokenlean/status?url=${encodeURIComponent(url)}`,
+    ),
+  setupTokenLean: () =>
+    request<{ success: boolean; installing: boolean }>(
+      '/api/tokensaver/plugins/tokenlean/setup',
+      { method: 'POST' },
+    ),
+  stopTokenLean: () =>
+    request<{ success: boolean }>(
+      '/api/tokensaver/plugins/tokenlean/stop',
+      { method: 'POST' },
     ),
 }
 

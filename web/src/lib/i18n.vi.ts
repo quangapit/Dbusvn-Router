@@ -2130,4 +2130,16 @@ export const VI_EXTRA: Record<string, string> = {
   'Install': 'Cài đặt',
   'Enabled · not installed': 'Đã bật · chưa cài đặt',
   'TokenLean proxy did not answer on /health.': 'Proxy TokenLean không phản hồi trên /health.',
+
+  // TokenLean setup
+  'Setup TokenLean': 'Cài đặt TokenLean',
+  'Start TokenLean': 'Khởi động TokenLean',
+  'Stop TokenLean': 'Dừng TokenLean',
+  'TokenLean is running.': 'TokenLean đang chạy.',
+  'Proxy API key': 'API key proxy',
+  'Setup log': 'Nhật ký cài đặt',
+  'Starting setup…': 'Đang bắt đầu cài đặt…',
+  'Stopping…': 'Đang dừng…',
+  'Running': 'Đang chạy',
+  'One-click setup installs Docker if missing (Linux with sudo), clones TokenLean, builds and starts the LITE stack at http://localhost:4000. The first build can take several minutes.': 'Cài đặt một chạm sẽ cài Docker nếu chưa có (Linux có sudo), tải TokenLean, build và chạy bản LITE tại http://localhost:4000. Lần build đầu có thể mất vài phút.',
 }

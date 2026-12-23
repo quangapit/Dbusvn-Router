@@ -73,7 +73,16 @@ func IsAlwaysProtectedPath(path string) bool {
 		// the setup response carries the pending secret, so a client API key
 		// must never reach it — an install with login disabled included.
 		"/api/security/lockouts",
-		"/api/auth/totp":
+		"/api/auth/totp",
+		// Token saver plugin installers run third-party executables and probe
+		// URLs: operator-only, never reachable with a tenant client API key.
+		"/api/tokensaver/plugins/status",
+		"/api/tokensaver/plugins/llmtrim/install",
+		"/api/tokensaver/plugins/tooltrim/install",
+		"/api/tokensaver/plugins/tokenlean/check",
+		"/api/tokensaver/plugins/tokenlean/status",
+		"/api/tokensaver/plugins/tokenlean/setup",
+		"/api/tokensaver/plugins/tokenlean/stop":
 		return true
 	default:
 		return false
