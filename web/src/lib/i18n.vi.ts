@@ -2114,4 +2114,20 @@ export const VI_EXTRA: Record<string, string> = {
   'Automatically download and install new versions from GitHub when the repository is updated. When off, you are asked first and can keep using the current version.': 'Tự động tải và cài phiên bản mới từ GitHub khi kho mã được cập nhật. Khi tắt, bạn sẽ được hỏi trước và có thể tiếp tục dùng phiên bản hiện tại.',
   'Keep current version': 'Giữ phiên bản hiện tại',
   'Update Dbusvn Router': 'Cập nhật Dbusvn Router',
+
+  // Compression plugins
+  'Compression plugins': 'Plugin nén',
+  'llmtrim': 'llmtrim',
+  'Rust request compressor that trims prompts, history, tool output, tool schemas and code before they are sent upstream — provider auto-detected, fails open to the original request.': 'Bộ nén request viết bằng Rust: cắt gọn prompt, lịch sử, đầu ra công cụ, schema công cụ và mã trước khi gửi lên nhà cung cấp — tự nhận diện nhà cung cấp và luôn fallback về request gốc khi lỗi.',
+  'Content-aware compressor for agent tool outputs (JSON, HTML, tables, logs, text). Uses the latest user message as the relevance query and keeps tool messages under the token budget.': 'Bộ nén đầu ra công cụ theo loại nội dung (JSON, HTML, bảng, log, văn bản). Dùng tin nhắn người dùng mới nhất làm truy vấn liên quan và giữ đầu ra công cụ trong giới hạn token.',
+  'Budget per tool output': 'Giới hạn token mỗi đầu ra công cụ',
+  'Full token-optimisation proxy with caching, routing, compression and prefix-cache alignment. TokenLean runs its own Docker Compose stack alongside the gateway; place it in front of Dbusvn Router (or point clients at it) to use its optimisation pipeline.': 'Proxy tối ưu token đầy đủ với cache, định tuyến, nén và căn chỉnh prefix-cache. TokenLean chạy stack Docker Compose riêng song song với gateway; đặt nó trước Dbusvn Router (hoặc trỏ client tới đó) để dùng pipeline tối ưu.',
+  'TokenLean URL': 'URL TokenLean',
+  'Check status': 'Kiểm tra trạng thái',
+  'Reachable': 'Kết nối được',
+  'Not reachable': 'Không kết nối được',
+  'Installing…': 'Đang cài đặt…',
+  'Install': 'Cài đặt',
+  'Enabled · not installed': 'Đã bật · chưa cài đặt',
+  'TokenLean proxy did not answer on /health.': 'Proxy TokenLean không phản hồi trên /health.',
 }

@@ -455,6 +455,10 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Post("/tokensaver/caveman/test", h.HandleTestCaveman)
 		r.Get("/tokensaver/memory/status", h.HandleMemoryPluginStatus)
 		r.Post("/tokensaver/memory/install", h.HandleMemoryPluginInstall)
+		r.Get("/tokensaver/plugins/status", h.HandleTokenSaverPluginsStatus)
+		r.Post("/tokensaver/plugins/llmtrim/install", h.HandleInstallLLMTrim)
+		r.Post("/tokensaver/plugins/tooltrim/install", h.HandleInstallToolTrim)
+		r.Get("/tokensaver/plugins/tokenlean/check", h.HandleCheckTokenLean)
 
 		// Tunnel & Tailscale
 		r.Get("/tunnel/status", h.HandleTunnelStatus)

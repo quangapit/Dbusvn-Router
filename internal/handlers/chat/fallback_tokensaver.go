@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"dbusvn/router/internal/compressionplugins"
 	"dbusvn/router/internal/headroom"
 	"dbusvn/router/internal/log"
 	"dbusvn/router/internal/tokensaver"
@@ -176,6 +177,31 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 			out = next
 		}
 	}
+	if h.TokenSaver.ToolTrimEnabled() {
+		if next, did, err := compressionplugins.ApplyToolTrim(ctx, out, h.TokenSaver.ToolTrimMaxTokens()); err == nil && did {
+			nextOrig := len(out) / 4
+			nextCompressed := len(next) / 4
+			nextSaved := nextOrig - nextCompressed
+			if nextSaved > 0 {
+				if nextOrig > origTokens {
+					origTokens = nextOrig
+				}
+				savedTokens += nextSaved
+				if origTokens > 0 {
+					savedPct = (savedTokens * 100) / origTokens
+				}
+				log.Info(
+					"token_saver", "tooltrim compressed tool outputs",
+					"orig_est", nextOrig,
+					"compressed_est", nextCompressed,
+					"saved_est", nextSaved,
+					"total_saved_est", savedTokens,
+					"saved_pct", fmt.Sprintf("%d%%", savedPct),
+				)
+			}
+			out = next
+		}
+	}
 	inject := tokensaver.InjectSystemPrompt
 	if claudeNative {
 		inject = tokensaver.InjectSystemPromptClaude
@@ -275,6 +301,37 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 				}
 				out = next
 			}
+		}
+	}
+	if h.TokenSaver.LLMTrimEnabled() {
+		llmtrimProvider := "openai"
+		if claudeNative {
+			llmtrimProvider = "anthropic"
+		} else if p := strings.ToLower(provider); strings.Contains(p, "gemini") || strings.Contains(p, "vertex") || strings.Contains(p, "google") {
+			llmtrimProvider = "google"
+		}
+		if next, did, err := compressionplugins.ApplyLLMTrim(ctx, out, llmtrimProvider); err == nil && did {
+			nextOrig := len(out) / 4
+			nextCompressed := len(next) / 4
+			nextSaved := nextOrig - nextCompressed
+			if nextSaved > 0 {
+				if nextOrig > origTokens {
+					origTokens = nextOrig
+				}
+				savedTokens += nextSaved
+				if origTokens > 0 {
+					savedPct = (savedTokens * 100) / origTokens
+				}
+				log.Info(
+					"token_saver", "llmtrim compressed request",
+					"orig_est", nextOrig,
+					"compressed_est", nextCompressed,
+					"saved_est", nextSaved,
+					"total_saved_est", savedTokens,
+					"saved_pct", fmt.Sprintf("%d%%", savedPct),
+				)
+			}
+			out = next
 		}
 	}
 	// Global system prompt, last in the chain so the prefix stays the first

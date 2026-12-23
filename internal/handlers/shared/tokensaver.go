@@ -47,6 +47,9 @@ type TokenSaverConfig struct {
 	injectionGuardEnabled   bool
 	reaAllowEnabled         bool
 	toolDedupEnabled        bool
+	llmtrimEnabled          bool
+	tooltrimEnabled         bool
+	tooltrimMaxTokens       int
 	compactEnabled          bool
 	safeCleanupEnabled      bool
 	promptCacheEnabled      bool
@@ -104,6 +107,9 @@ func NewTokenSaverConfig(rtk, caveman, ponytail bool) *TokenSaverConfig {
 		// rewrites request content, so it waits for the operator to switch it on,
 		// like headroom and the semantic cache.
 		toolDedupEnabled:   false,
+		llmtrimEnabled:     false,
+		tooltrimEnabled:    false,
+		tooltrimMaxTokens:  512,
 		compactEnabled:     false,
 		safeCleanupEnabled: false,
 		promptCacheEnabled: false,
@@ -524,6 +530,11 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	}
 	c.reaAllowEnabled = s.ReaAllowEnabled
 	c.toolDedupEnabled = s.ToolDedupEnabled
+	c.llmtrimEnabled = s.LLMTrimEnabled
+	c.tooltrimEnabled = s.ToolTrimEnabled
+	if s.ToolTrimMaxTokens > 0 {
+		c.tooltrimMaxTokens = s.ToolTrimMaxTokens
+	}
 	c.compactEnabled = s.CompactEnabled
 	c.safeCleanupEnabled = s.SafeCleanupEnabled
 	c.semanticCacheEnabled = s.SemanticCacheEnabled
@@ -543,6 +554,30 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	if s.HeadroomTimeoutMs > 0 {
 		c.headroomTimeoutMs = s.HeadroomTimeoutMs
 	}
+}
+
+// LLMTrimEnabled reports whether the llmtrim CLI request compressor is on.
+func (c *TokenSaverConfig) LLMTrimEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.llmtrimEnabled
+}
+
+// ToolTrimEnabled reports whether the ToolTrim tool-output compressor is on.
+func (c *TokenSaverConfig) ToolTrimEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.tooltrimEnabled
+}
+
+// ToolTrimMaxTokens returns the per-tool-result token budget (default 512).
+func (c *TokenSaverConfig) ToolTrimMaxTokens() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.tooltrimMaxTokens <= 0 {
+		return 512
+	}
+	return c.tooltrimMaxTokens
 }
 
 // DBUSVNMemoryEnabled reports whether the DBUSVN Memory prompt is injected.

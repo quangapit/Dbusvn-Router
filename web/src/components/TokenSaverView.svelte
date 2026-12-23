@@ -6,6 +6,7 @@
   import TokenSaverCaveman from './token-saver/TokenSaverCaveman.svelte'
   import TokenSaverRtk from './token-saver/TokenSaverRtk.svelte'
   import TokenSaverMemory from './token-saver/TokenSaverMemory.svelte'
+  import TokenSaverPlugins from './token-saver/TokenSaverPlugins.svelte'
   import { api, type Settings } from '../api/client'
 
   interface Props {
@@ -755,6 +756,15 @@
         </div>
       </div>
     {/if}
+  </Card>
+
+  <Card id="compression-plugins">
+    <div class="flex items-center gap-2 pb-3">
+      <span class="material-symbols-outlined text-sm text-primary">extension</span>
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Compression plugins</span>
+      <span class="h-px flex-1 bg-border"></span>
+    </div>
+    <TokenSaverPlugins {settings} {onRefresh} {patchSetting} />
   </Card>
 </div>
 

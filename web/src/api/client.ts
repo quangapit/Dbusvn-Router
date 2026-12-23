@@ -16,6 +16,7 @@ import skillsEndpoints from './endpoints/skills.ts'
 import chaosEndpoints from './endpoints/chaos.ts'
 import notificationsEndpoints from './endpoints/notifications.ts'
 import memoryPluginEndpoints from './endpoints/memoryPlugin.ts'
+import tokenSaverPluginsEndpoints from './endpoints/tokensaverPlugins.ts'
 
 export type * from './types'
 export * from './runtime'
@@ -39,4 +40,5 @@ export const api = {
   ...chaosEndpoints,
   ...notificationsEndpoints,
   ...memoryPluginEndpoints,
+  ...tokenSaverPluginsEndpoints,
 }

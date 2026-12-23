@@ -468,6 +468,10 @@ export interface Settings {
   rtkRawRetention?: 'never' | 'failures' | 'always' | string
   /** Folds a tool result that repeats an identical earlier one in the same conversation. */
   toolDedupEnabled?: boolean
+  llmtrimEnabled?: boolean
+  tooltrimEnabled?: boolean
+  tooltrimMaxTokens?: number
+  tokenleanUrl?: string
   /**
    * Context compaction: folds tool outputs behind the protected head and tail
    * of the conversation into head/tail stubs once the request outgrows the
