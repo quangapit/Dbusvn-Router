@@ -389,8 +389,10 @@ func (h *DashboardHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.Re
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
-// HandleBackupPassword handles POST /api/security/backup-password. A non-empty
-// newPassword sets the level-2 backup password; an empty newPassword clears it.
+// HandleBackupPassword handles POST /api/security/backup-password. The backup
+// password is a dedicated password separate from the login password: setting
+// it the first time only needs the new password; changing or removing it needs
+// the current backup password (never the login password).
 func (h *DashboardHandler) HandleBackupPassword(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		CurrentPassword string `json:"currentPassword"`
@@ -400,11 +402,20 @@ func (h *DashboardHandler) HandleBackupPassword(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	if !h.verifyCurrentPrincipalPassword(r, body.CurrentPassword) {
-		handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Invalid current password")
-		return
+	raw := settingsOrEmpty(h)
+	storedHash, _ := raw["backupPassword"].(string)
+	hasStored := strings.TrimSpace(storedHash) != ""
+	if hasStored {
+		if bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(body.CurrentPassword)) != nil {
+			handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Invalid current backup password")
+			return
+		}
 	}
 	if body.NewPassword == "" {
+		if !hasStored {
+			handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true, "configured": false})
+			return
+		}
 		if err := h.Repo.UpdateSettingsRaw(map[string]any{"backupPassword": ""}); err != nil {
 			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -414,6 +425,10 @@ func (h *DashboardHandler) HandleBackupPassword(w http.ResponseWriter, r *http.R
 	}
 	if err := validateAccountPassword(body.NewPassword); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if h.verifyCurrentPrincipalPassword(r, body.NewPassword) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Backup password must be different from the login password")
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.NewPassword), bcrypt.DefaultCost)

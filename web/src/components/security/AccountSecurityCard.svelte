@@ -505,8 +505,8 @@
 
   function saveBackupPassword() {
     error = ''
-    if (!backupCurrent) {
-      error = 'Current login password is required'
+    if (hasBackupPassword && !backupCurrent) {
+      error = 'Current backup password is required'
       return
     }
     if (backupNew.length < 8) {
@@ -519,7 +519,7 @@
     }
     backupBusy = true
     api
-      .setBackupPassword(backupCurrent, backupNew)
+      .setBackupPassword(hasBackupPassword ? backupCurrent : '', backupNew)
       .then((res) => {
         hasBackupPassword = !!res.configured
         backupOpen = false
@@ -539,7 +539,7 @@
   function removeBackupPassword() {
     error = ''
     if (!backupCurrent) {
-      error = 'Current login password is required'
+      error = 'Current backup password is required'
       return
     }
     backupBusy = true
@@ -1171,7 +1171,7 @@
   </div>
 </Modal>
 
-<Modal isOpen={backupOpen} title="Backup password (level 2)" onClose={() => (backupOpen = false)} size="sm">
+<Modal isOpen={backupOpen} title={hasBackupPassword ? 'Change backup password' : 'Set backup password'} onClose={() => (backupOpen = false)} size="sm">
   <form
     class="space-y-3"
     onsubmit={(e) => {
@@ -1180,25 +1180,29 @@
     }}
   >
     <p class="text-xs text-text-muted">
-      Enter your current login password, then choose the dedicated backup password.
+      {hasBackupPassword
+        ? 'Enter your current backup password, then choose a new backup password. This password is separate from your login password.'
+        : 'Set a dedicated backup password. It is used for database backup download/import and must be different from your login password.'}
     </p>
-    <div class="space-y-1">
-      <label for="backup-current-password" class="block text-[11px] font-semibold text-text-muted">Current login password</label>
-      <input
-        id="backup-current-password"
-        type="password"
-        bind:value={backupCurrent}
-        class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
-        required
-      />
-    </div>
+    {#if hasBackupPassword}
+      <div class="space-y-1">
+        <label for="backup-current-password" class="block text-[11px] font-semibold text-text-muted">Current backup password</label>
+        <input
+          id="backup-current-password"
+          type="password"
+          bind:value={backupCurrent}
+          class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+          required
+        />
+      </div>
+    {/if}
     <div class="space-y-1">
       <label for="backup-new-password" class="block text-[11px] font-semibold text-text-muted">New backup password</label>
       <input
         id="backup-new-password"
         type="password"
         bind:value={backupNew}
-        placeholder="At least 8 characters"
+        placeholder="At least 8 characters, different from login password"
         class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
       />
     </div>
@@ -1218,7 +1222,9 @@
         </Button>
       {/if}
       <Button variant="ghost" size="sm" onclick={() => (backupOpen = false)} disabled={backupBusy}>Cancel</Button>
-      <Button variant="primary" size="sm" type="submit" loading={backupBusy}>Save</Button>
+      <Button variant="primary" size="sm" type="submit" loading={backupBusy}>
+        {hasBackupPassword ? 'Change' : 'Set'}
+      </Button>
     </div>
   </form>
 </Modal>
