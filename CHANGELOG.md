@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to Dbusvn Router are documented in this file.
+
+## [1.0.10] - 2026-12-23
+
+### Added
+- Quick **Setup** action for the **llmtrim (fkiene)** and **ToolTrim (nac7)** compression plugins, matching the Headroom “Chưa cài đặt / Setup” flow. Clicking Setup installs the plugin and enables it automatically.
+- User API key creation modal with **Tên khóa**, optional **Ngân sách token**, and optional **Giới hạn ngữ cảnh**. User-created keys are capped by the admin-issued primary key and keep their requested caps when the primary policy changes.
+- **Test Connection** buttons for OIDC and SAML in Settings.
+- Dedicated **level-2 backup password**: first setup needs only the new backup password (must differ from the login password); changing/removing it requires the current backup password, never the login password.
+
+### Changed
+- Settings page uses compact independent columns, removing stretched cards and large blank gaps.
+- Saving SSO-only settings now runs the connection test automatically if needed and retries the save only after the test passes; incomplete or invalid configurations remain blocked to prevent lockout.
+- Key settings display context limits for additional keys and clarify per-account analytics wording.
+
+### Fixed
+- `Failed to save settings: this SSO configuration has not passed a connection test` is resolved through the SSO Test Connection action and automatic test-before-retry save flow.
+- OIDC login behind a TLS-terminating reverse proxy works when `BASE_URL` is configured, fixing `oidc_base_url_required`.
+- Backup password setup and change flows no longer reuse the login password.
+- Added `CHANGELOG.md` release history.
+
+## [1.0.9] - 2026-12-23
+
+### Added
+- Optional username/password account login (off by default), configurable in first-run setup or Settings → Security & Password.
+- Admin and user roles: admins keep full access; users see only Usage & Analytics, Endpoint & Key, and Models.
+- Per-user API keys issued by admin with model allowlist, token quota, expiry and automatic refresh (days or hours).
+- Multiple API keys per account: admin can create, edit and delete any number of keys; users can create named additional keys inheriting the admin-issued primary key's model, quota and expiry limits and following later policy changes.
+- Per-user analytics aggregated across all account keys; admin can view each account's usage.
+- User Models page listing allowed models with search and copy.
+
+### Security & Fixes
+- Key policy updates invalidate the API-key auth cache immediately.
+- Session role gate validates account state and token version, including admin-only routes; demoted or disabled accounts lose access immediately.
+- TOTP failures count toward login lockout instead of resetting it.
+- Backup export/import strips the account login flag to avoid lockout on fresh restores.
+- Account self password reset keeps the admin's current session signed in.
+
+## [1.0.8] - 2026-12-22
+
+### Fixed
+- Uploaded Tray icon is applied as the browser/app favicon on the login page and dashboard.
+- Local tray companion reads `trayAppName` / `trayIcon` from the public `/api/auth/status` endpoint, downloads the uploaded icon, converts PNG/JPEG to ICO for Windows, refreshes automatically every 5 seconds and falls back to the embedded tray icon on failure.
+- Uploaded tray icon is served publicly for the local tray companion without requiring a dashboard session.
+- Tray icon upload accepts PNG, JPEG and ICO formats.
+
+Older releases are available on the [GitHub Releases](https://github.com/quangapit/Dbusvn-Router/releases) page.

@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.0.9",
+  "latestVersion": "1.0.10",
   "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.9 — optional account login (admin/user roles), per-user API keys and analytics, multi-key management with inheritance, and level-2 backup password protection."
+  "releaseNotes": "Dbusvn Router 1.0.10 — quick Setup for llmtrim/ToolTrim plugins, user key creation modal with capped limits, SSO Test Connection with auto-test save, dedicated level-2 backup password and compact Settings layout."
 }
