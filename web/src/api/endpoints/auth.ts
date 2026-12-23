@@ -255,6 +255,16 @@ const authEndpoints = {
     /** Lifts every pair, for after a provider-wide outage. */
     resetAllModelBreakers: () =>
       request<{ status: string }>('/api/model-breakers/reset', { method: 'POST' }),
+  testOidcConnection: (payload: { issuerUrl: string; clientId: string; scopes: string; clientSecret?: string }) =>
+    request<{ ok?: boolean; message?: string; error?: string; redirectUri?: string; discoveryOk?: boolean; clientSecretValid?: boolean }>(
+      '/api/auth/oidc/test',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  testSamlConnection: (payload: { samlEntryPoint: string; samlIssuer: string; samlCert: string }) =>
+    request<{ ok?: boolean; message?: string; error?: string; certValid?: boolean; acsUrl?: string; metadataUrl?: string }>(
+      '/api/auth/saml/test',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
   logout: async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' })

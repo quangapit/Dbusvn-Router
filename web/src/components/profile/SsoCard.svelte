@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Key } from 'lucide-svelte'
+  import { api } from '../../api/client'
   import Card from '../../lib/ui/Card.svelte'
 
   interface Props {
@@ -23,6 +24,70 @@
     samlIssuer = $bindable(),
     samlCert = $bindable(),
   }: Props = $props()
+
+  let ssoTesting = $state(false)
+  let ssoTestState = $state<'idle' | 'ok' | 'error'>('idle')
+  let ssoTestMessage = $state('')
+
+  let ssoTestKey = $derived(
+    JSON.stringify([
+      authMode,
+      oidcIssuerUrl,
+      oidcClientId,
+      oidcClientSecret,
+      oidcScopes,
+      samlEntryPoint,
+      samlIssuer,
+      samlCert,
+    ]),
+  )
+  $effect(() => {
+    void ssoTestKey
+    ssoTestState = 'idle'
+    ssoTestMessage = ''
+  })
+
+  async function testConnection() {
+    if (ssoTesting) return
+    ssoTesting = true
+    ssoTestState = 'idle'
+    ssoTestMessage = ''
+    try {
+      if (authMode === 'oidc') {
+        const res = await api.testOidcConnection({
+          issuerUrl: oidcIssuerUrl.trim(),
+          clientId: oidcClientId.trim(),
+          scopes: oidcScopes.trim(),
+          clientSecret: oidcClientSecret,
+        })
+        if (res.ok === false || res.error) {
+          ssoTestState = 'error'
+          ssoTestMessage = res.error || res.message || 'OIDC connection test failed'
+        } else {
+          ssoTestState = 'ok'
+          ssoTestMessage = res.message || 'OIDC connection test passed. You can save settings now.'
+        }
+      } else {
+        const res = await api.testSamlConnection({
+          samlEntryPoint: samlEntryPoint.trim(),
+          samlIssuer: samlIssuer.trim(),
+          samlCert,
+        })
+        if (res.ok === false || res.error) {
+          ssoTestState = 'error'
+          ssoTestMessage = res.error || res.message || 'SAML connection test failed'
+        } else {
+          ssoTestState = 'ok'
+          ssoTestMessage = res.message || 'SAML configuration verified. You can save settings now.'
+        }
+      }
+    } catch (err) {
+      ssoTestState = 'error'
+      ssoTestMessage = err instanceof Error ? err.message : String(err)
+    } finally {
+      ssoTesting = false
+    }
+  }
 </script>
 
     <!-- SECTION 3: Single Sign-On (SSO) -->
@@ -125,6 +190,30 @@
                 class="w-full p-2.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main"
               ></textarea>
             </div>
+          </div>
+        {/if}
+
+        {#if authMode !== 'password'}
+          <div class="space-y-2 pt-2 border-t border-border/60">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onclick={testConnection}
+                disabled={ssoTesting}
+                class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-main transition-colors hover:border-brand-500/40 disabled:opacity-50 cursor-pointer"
+              >
+                {ssoTesting ? 'Testing…' : 'Test Connection'}
+              </button>
+              {#if ssoTestState === 'ok'}
+                <span class="text-xs font-medium text-success">{ssoTestMessage}</span>
+              {:else if ssoTestState === 'error'}
+                <span class="text-xs font-medium text-error" role="alert">{ssoTestMessage}</span>
+              {/if}
+            </div>
+            <p class="text-[11px] text-text-subtle">
+              Test the connection before saving SSO-only mode. The test checks the configuration and lets
+              you save without locking yourself out.
+            </p>
           </div>
         {/if}
       </div>

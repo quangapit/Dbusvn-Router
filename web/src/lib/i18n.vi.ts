@@ -2183,4 +2183,10 @@ export const VI_EXTRA: Record<string, string> = {
   'Tự làm mới token sau (ngày, 0 = tắt)': 'Tự làm mới token sau (ngày, 0 = tắt)',
   'Làm mới token ngay': 'Làm mới token ngay',
   'Lưu cấu hình khoá': 'Lưu cấu hình khoá',
+
+  // SSO connection test
+  'Testing…': 'Đang kiểm tra…',
+  'OIDC connection test passed. You can save settings now.': 'Kiểm tra kết nối OIDC thành công. Bạn có thể lưu cài đặt ngay.',
+  'SAML configuration verified. You can save settings now.': 'Cấu hình SAML đã được xác minh. Bạn có thể lưu cài đặt ngay.',
+  'Test the connection before saving SSO-only mode. The test checks the configuration and lets you save without locking yourself out.': 'Hãy kiểm tra kết nối trước khi lưu chế độ chỉ dùng SSO. Kiểm tra sẽ xác minh cấu hình và giúp bạn lưu mà không bị khóa tài khoản.',
 }

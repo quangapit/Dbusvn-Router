@@ -414,11 +414,34 @@
     }
   }
 
+  async function testSsoConnectionForSave() {
+    if (authMode === 'oidc') {
+      const res = await api.testOidcConnection({
+        issuerUrl: oidcIssuerUrl.trim(),
+        clientId: oidcClientId.trim(),
+        scopes: oidcScopes.trim(),
+        clientSecret: oidcClientSecret,
+      })
+      if (res.ok === false || res.error) {
+        throw new Error(res.error || res.message || 'OIDC connection test failed')
+      }
+    } else if (authMode === 'saml') {
+      const res = await api.testSamlConnection({
+        samlEntryPoint: samlEntryPoint.trim(),
+        samlIssuer: samlIssuer.trim(),
+        samlCert,
+      })
+      if (res.ok === false || res.error) {
+        throw new Error(res.error || res.message || 'SAML connection test failed')
+      }
+    }
+  }
+
   async function handleSaveAll() {
     isSavingSettings = true
     saveSuccess = false
     try {
-      await api.updateSettings({
+      const payload = {
         requireLogin,
         sessionTimeout,
         enableObservability: observabilityMode !== 'off',
@@ -458,7 +481,24 @@
         samlCert,
         samlLoginLabel,
         displayCurrency: currencySetting(),
-      })
+      }
+      try {
+        await api.updateSettings(payload)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        if (
+          (authMode === 'oidc' || authMode === 'saml') &&
+          message.includes('has not passed a connection test')
+        ) {
+          // Test the current values first, which records the server-side pass,
+          // then retry the same save. Invalid or incomplete configs still fail
+          // and keep password login safe from lockout.
+          await testSsoConnectionForSave()
+          await api.updateSettings(payload)
+        } else {
+          throw err
+        }
+      }
       // The arrangement is a localStorage preference, so it is written only once
       // the settings it was edited alongside have been kept.
       if (usagePanelsDirty()) saveUsagePanels()
