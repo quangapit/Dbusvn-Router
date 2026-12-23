@@ -59,6 +59,8 @@
     try {
       const res = await api.installLLMTrim()
       if (res.plugin) llmtrimStatus = res.plugin
+      llmtrimEnabled = true
+      await patchSetting({ llmtrimEnabled: true })
     } catch (err) {
       errors = { ...errors, llmtrim: err instanceof Error ? err.message : String(err) }
     } finally {
@@ -73,6 +75,8 @@
     try {
       const res = await api.installToolTrim()
       if (res.plugin) tooltrimStatus = res.plugin
+      tooltrimEnabled = true
+      await patchSetting({ tooltrimEnabled: true })
     } catch (err) {
       errors = { ...errors, tooltrim: err instanceof Error ? err.message : String(err) }
     } finally {
@@ -98,18 +102,16 @@
   }
 
   function badgeClass(active: boolean, installed: boolean): string {
-    if (active && installed) return 'bg-success/15 text-success'
-    if (active) return 'bg-warning/15 text-warning'
-    if (installed) return 'bg-primary/10 text-primary'
-    return 'bg-surface-3 text-text-muted'
+    if (!installed) return 'bg-warning/15 text-warning'
+    if (active) return 'bg-success/15 text-success'
+    return 'bg-primary/10 text-primary'
   }
 
   function badgeText(enabled: boolean, installed: boolean, loading: boolean): string {
     if (loading) return 'Checking…'
-    if (enabled && installed) return 'Active'
-    if (enabled) return 'Enabled · not installed'
-    if (installed) return 'Installed'
-    return 'Disabled'
+    if (!installed) return 'Not installed'
+    if (enabled) return 'Active'
+    return 'Installed'
   }
 </script>
 
@@ -135,6 +137,16 @@
         {#if llmtrimStatus.version}
           <span class="text-[11px] text-text-subtle font-mono">{llmtrimStatus.version}</span>
         {/if}
+        {#if !llmtrimStatus.installed && !statusLoading}
+          <button
+            type="button"
+            onclick={installLLMTrim}
+            disabled={installing === 'llmtrim'}
+            class="text-xs text-primary underline hover:opacity-80 disabled:opacity-50 cursor-pointer"
+          >
+            {installing === 'llmtrim' ? 'Installing…' : 'Setup'}
+          </button>
+        {/if}
       </div>
       <p class="text-sm text-text-muted mt-1">
         Rust request compressor that trims prompts, history, tool output, tool schemas and code before
@@ -145,16 +157,6 @@
       {/if}
     </div>
     <div class="flex shrink-0 items-center gap-2">
-      {#if !llmtrimStatus.installed}
-        <button
-          type="button"
-          onclick={installLLMTrim}
-          disabled={installing === 'llmtrim'}
-          class="rounded-lg border border-border-subtle bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-text-main transition-colors hover:border-brand-500/40 disabled:opacity-50 cursor-pointer"
-        >
-          {installing === 'llmtrim' ? 'Installing…' : 'Install'}
-        </button>
-      {/if}
       <Toggle
         checked={llmtrimEnabled}
         size="sm"
@@ -185,6 +187,16 @@
         {#if tooltrimStatus.version}
           <span class="text-[11px] text-text-subtle font-mono">{tooltrimStatus.version}</span>
         {/if}
+        {#if !tooltrimStatus.installed && !statusLoading}
+          <button
+            type="button"
+            onclick={installToolTrim}
+            disabled={installing === 'tooltrim'}
+            class="text-xs text-primary underline hover:opacity-80 disabled:opacity-50 cursor-pointer"
+          >
+            {installing === 'tooltrim' ? 'Installing…' : 'Setup'}
+          </button>
+        {/if}
       </div>
       <p class="text-sm text-text-muted mt-1">
         Content-aware compressor for agent tool outputs (JSON, HTML, tables, logs, text). Uses the
@@ -210,16 +222,6 @@
       {/if}
     </div>
     <div class="flex shrink-0 items-center gap-2">
-      {#if !tooltrimStatus.installed}
-        <button
-          type="button"
-          onclick={installToolTrim}
-          disabled={installing === 'tooltrim'}
-          class="rounded-lg border border-border-subtle bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-text-main transition-colors hover:border-brand-500/40 disabled:opacity-50 cursor-pointer"
-        >
-          {installing === 'tooltrim' ? 'Installing…' : 'Install'}
-        </button>
-      {/if}
       <Toggle
         checked={tooltrimEnabled}
         size="sm"
