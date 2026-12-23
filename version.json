@@ -1,5 +1,9 @@
 {
-  "latestVersion": "1.0.10",
-  "downloadUrl": "https://github.com/quangapit/Dbusvn-Router/releases/latest",
-  "releaseNotes": "Dbusvn Router 1.0.10 — quick Setup for llmtrim/ToolTrim plugins, user key creation modal with capped limits, SSO Test Connection with auto-test save, dedicated level-2 backup password and compact Settings layout."
+  "latestVersion": "1.0.11",
+  "downloadUrl": "",
+  "downloadUrls": {
+    "linux_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-linux-amd64",
+    "windows_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-windows-amd64.exe"
+  },
+  "releaseNotes": "Dbusvn Router 1.0.11 — fix self-update downloading the release page instead of the platform binary and SHA256 mismatch; version.json now publishes direct per-platform asset URLs."
 }

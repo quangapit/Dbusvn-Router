@@ -17,7 +17,7 @@ import (
 // CurrentVersion is the active dbusvn-router application version.
 // Can be overridden at build time via -ldflags "-X dbusvn/router/internal/updater.CurrentVersion=1.8.8"
 // Default fallback is read from version.json at init if not overridden.
-var CurrentVersion = "1.0.10"
+var CurrentVersion = "1.0.11"
 
 // DefaultUpdateURL is the primary remote version manifest URL.
 var DefaultUpdateURL = "https://raw.githubusercontent.com/quangapit/Dbusvn-Router/main/version.json"
@@ -209,7 +209,10 @@ func CheckUpdate(ctx context.Context) (*UpdateInfo, error) {
 		if info != nil && info.HasUpdate {
 			if ghInfo.LatestVersion == info.LatestVersion {
 				info.SHA256 = ghInfo.SHA256
-				if info.DownloadURL == "" {
+				// The GitHub release feed carries the platform-specific asset URL
+				// that the checksum belongs to. Prefer it over a manifest URL,
+				// which may be a generic release page (HTML) rather than a binary.
+				if ghInfo.DownloadURL != "" {
 					info.DownloadURL = ghInfo.DownloadURL
 				}
 			}

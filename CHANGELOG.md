@@ -2,6 +2,12 @@
 
 All notable changes to Dbusvn Router are documented in this file.
 
+## [1.0.11] - 2026-12-23
+
+### Fixed
+- Self-update now uses the platform-specific binary asset URL from the GitHub release feed instead of downloading the generic `releases/latest` page, fixing `SHA256 mismatch` when running `dbusvn-router update`.
+- `version.json` now publishes direct per-platform `downloadUrls` (`linux_amd64`, `windows_amd64`) so existing 1.0.9/1.0.10 installs can detect and install updates correctly.
+
 ## [1.0.10] - 2026-12-23
 
 ### Added
