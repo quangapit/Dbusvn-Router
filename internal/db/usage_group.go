@@ -115,6 +115,8 @@ const usageClientKeyCachedTokens = `
 					THEN COALESCE(CAST(json_extract(tokens, '$.cached_tokens') AS INTEGER), 0)
 				WHEN json_extract(tokens, '$.cache_read_input_tokens') IS NOT NULL
 					THEN COALESCE(CAST(json_extract(tokens, '$.cache_read_input_tokens') AS INTEGER), 0)
+				WHEN json_extract(tokens, '$.prompt_cache_hit_tokens') IS NOT NULL
+					THEN COALESCE(CAST(json_extract(tokens, '$.prompt_cache_hit_tokens') AS INTEGER), 0)
 				WHEN json_extract(tokens, '$.prompt_tokens_details.cached_tokens') IS NOT NULL
 					THEN COALESCE(CAST(json_extract(tokens, '$.prompt_tokens_details.cached_tokens') AS INTEGER), 0)
 				WHEN json_extract(tokens, '$.input_tokens_details.cached_tokens') IS NOT NULL
@@ -277,11 +279,12 @@ func (r *Repo) GetUsageCacheHitTotalsSince(since string) (hit, total int64, err 
 		   SELECT COALESCE(promptTokens, 0) AS prompt_column,
 		          CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens, '$.cached_tokens') AS INTEGER), 0) ELSE 0 END AS cached_primary,
 		          CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens, '$.cache_read_input_tokens') AS INTEGER), 0) ELSE 0 END AS cached_read,
+		          CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens, '$.prompt_cache_hit_tokens') AS INTEGER), 0) ELSE 0 END AS cached_hit,
 		          CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens, '$.cache_creation_input_tokens') AS INTEGER), 0) ELSE 0 END AS creation,
 		          CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens, '$.prompt_tokens') AS INTEGER), 0) ELSE 0 END AS prompt_json
 		     FROM usageHistory WHERE timestamp >= ?
 		 ), resolved AS (
-		   SELECT CASE WHEN cached_primary != 0 THEN cached_primary ELSE cached_read END AS cached,
+		   SELECT CASE WHEN cached_primary != 0 THEN cached_primary WHEN cached_read != 0 THEN cached_read ELSE cached_hit END AS cached,
 		          CASE WHEN prompt_column != 0 THEN prompt_column ELSE prompt_json END AS prompt,
 		          creation
 		     FROM raw

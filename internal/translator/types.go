@@ -72,9 +72,11 @@ type ToolCallState struct {
 
 // OpenAIUsage tracks token counts.
 type OpenAIUsage struct {
-	PromptTokens             int `json:"prompt_tokens"`
-	CompletionTokens         int `json:"completion_tokens"`
-	CachedTokens             int `json:"cached_tokens"`
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	CachedTokens     int `json:"cached_tokens"`
+	// PromptCacheHitTokens is DeepSeek's flat cache-read alias.
+	PromptCacheHitTokens     int `json:"prompt_cache_hit_tokens,omitempty"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 	// Anthropic splits a cache write by the window it was billed at. They are
 	// kept apart because the two windows are priced differently (1.25x vs 2x)
@@ -206,6 +208,9 @@ func (u *OpenAIUsage) GetCachedTokens() int {
 	}
 	if u.CachedTokens > 0 {
 		return u.CachedTokens
+	}
+	if u.PromptCacheHitTokens > 0 {
+		return u.PromptCacheHitTokens
 	}
 	if u.PromptTokensDetails != nil && u.PromptTokensDetails.CachedTokens > 0 {
 		return u.PromptTokensDetails.CachedTokens

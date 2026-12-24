@@ -1,9 +1,9 @@
 {
-  "latestVersion": "1.0.11",
+  "latestVersion": "1.0.12",
   "downloadUrl": "",
   "downloadUrls": {
     "linux_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-linux-amd64",
     "windows_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-windows-amd64.exe"
   },
-  "releaseNotes": "Dbusvn Router 1.0.11 — fix self-update downloading the release page instead of the platform binary and SHA256 mismatch; version.json now publishes direct per-platform asset URLs."
+  "releaseNotes": "Dbusvn Router 1.0.12 — record DeepSeek flat prompt_cache_hit_tokens as cached tokens so cached tokens show correctly in usage, cache analytics and cost."
 }

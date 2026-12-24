@@ -62,6 +62,7 @@ func CachedTokensFromJSON(raw []byte) int {
 	var usage struct {
 		CachedTokens         *float64 `json:"cached_tokens"`
 		CacheReadInputTokens *float64 `json:"cache_read_input_tokens"`
+		PromptCacheHitTokens *float64 `json:"prompt_cache_hit_tokens"`
 		// Ollama's native shape: prompt_eval_cached_count is a cache-read
 		// SUBSET of prompt_eval_count, which Ollama reports cache-INCLUSIVE
 		// — the same convention OpenAI and Gemini use. It is not subtracted
@@ -86,15 +87,22 @@ func CachedTokensFromJSON(raw []byte) int {
 	if usage.InputTokensDetails != nil {
 		inputCached = usage.InputTokensDetails.CachedTokens
 	}
-	for _, candidate := range []*float64{
+	candidates := []*float64{
 		usage.CachedTokens,
 		usage.CacheReadInputTokens,
+		usage.PromptCacheHitTokens,
 		promptCached,
 		inputCached,
 		usage.PromptEvalCachedCount,
-	} {
-		if candidate != nil && *candidate >= 0 {
+	}
+	for _, candidate := range candidates {
+		if candidate != nil && *candidate > 0 {
 			return int(*candidate)
+		}
+	}
+	for _, candidate := range candidates {
+		if candidate != nil && *candidate == 0 {
+			return 0
 		}
 	}
 	return 0

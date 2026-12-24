@@ -2,6 +2,13 @@
 
 All notable changes to Dbusvn Router are documented in this file.
 
+## [1.0.12] - 2026-12-24
+
+### Fixed
+- Parse DeepSeek flat `prompt_cache_hit_tokens` (and flat `cache_read_input_tokens`) into `cached_tokens` during usage accounting, so cached tokens are stored, shown in Usage/Cache analytics and priced correctly.
+- Align all cache readers (usage stats, request details, client-key grouping, cache analytics SQL) with the same `prompt_cache_hit_tokens` support.
+- Existing historical rows are not rewritten retroactively; new requests record cached tokens correctly.
+
 ## [1.0.11] - 2026-12-23
 
 ### Fixed
