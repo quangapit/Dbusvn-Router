@@ -31,6 +31,8 @@ type ConnectionData struct {
 	AccessToken            string `json:"accessToken"`
 	AuthType               string `json:"authType"`
 	BaseURL                string `json:"baseUrl,omitempty"`
+	ConnectionID           string `json:"-"`
+	SessionID              string `json:"-"`
 	ProxyPoolID            string `json:"proxyPoolId,omitempty"`
 	ConnectionProxyEnabled bool   `json:"connectionProxyEnabled,omitempty"`
 	ConnectionProxyURL     string `json:"connectionProxyUrl,omitempty"`

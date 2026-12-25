@@ -115,7 +115,7 @@ func redactStructuredTOSError(provider string, err error) error {
 	return &safe
 }
 
-func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
+func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) (retErr error) {
 	ctx, w := f.Ctx, f.W
 	provider, model := f.Provider, f.Model
 	connectionID, connData := f.ConnectionID, f.ConnData
@@ -713,6 +713,10 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 		usagetracker.GetTracker().TrackPendingRequested(requestedName, comboName, model, provider, connectionID, false, hasErr)
 	}()
 
+	sessionID := handlerutil.GetSessionID(ctx)
+	if connData != nil {
+		connData.SessionID = sessionID
+	}
 	// A connection bound to a pool that cannot serve traffic must fail before
 	// anything is sent: the first request is the one that would otherwise
 	// escape from the real IP while the error only shows on the next attempt.
@@ -777,7 +781,33 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if connData != nil && connData.AllowPrivateNetworking {
 		ctx = internalproxy.WithAllowPrivateNetworking(ctx)
 	}
-	sessionID := handlerutil.GetSessionID(ctx)
+	// Per-account client profile, lifecycle, pacing and outcome accounting.
+	// The profile+jar are fixed per account; 4xx/429 only lower health.
+	if connectionID != "" {
+		profileID := ""
+		if h.Profiles != nil {
+			if p, pErr := h.Profiles.Ensure(ctx, connectionID); pErr == nil || p.ProfileID != "" {
+				profileID = p.ProfileID
+				httpClient = h.Profiles.WrapClient(httpClient, connectionID, p)
+			}
+		}
+		if h.Sessions != nil {
+			_, _ = h.Sessions.Touch(ctx, connectionID, sessionID, profileID, 30*time.Minute)
+		}
+		if h.Shaper != nil {
+			lease, shErr := h.Shaper.Acquire(ctx, connectionID)
+			if shErr != nil {
+				body := []byte(`{"error":{"type":"rate_limit_error","message":"account pacing backoff"}}`)
+				ra := strconv.Itoa(shaperRetryAfterSeconds(shErr))
+				return &upstreamError{StatusCode: http.StatusTooManyRequests, Body: body, Header: http.Header{"Retry-After": []string{ra}}}
+			}
+			defer lease.Release()
+		}
+		attemptStarted := time.Now()
+		defer func() {
+			h.finishAccountAttempt(ctx, connData, provider, connectionID, sessionID, endpointKind(endpoint), retErr, attemptStarted)
+		}()
+	}
 
 	// The outbound guardrail tap goes here, not inside a response handler:
 	// this is the one point every dispatch path shares, so a provider with a

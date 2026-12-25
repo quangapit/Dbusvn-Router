@@ -131,6 +131,9 @@ func ensureSchemaSQLite(db *sql.DB) error {
 	if err := EnsureAdditiveColumns(db); err != nil {
 		return err
 	}
+	if err := EnsureClientSessionTables(db); err != nil {
+		return err
+	}
 	if _, err := db.Exec(
 		`INSERT OR IGNORE INTO _meta(key, value) VALUES('schemaVersion', '1')`,
 	); err != nil {

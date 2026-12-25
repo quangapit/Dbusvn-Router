@@ -1,8 +1,10 @@
 package chat
 
 import (
+	"dbusvn/router/internal/clientprofile"
 	"dbusvn/router/internal/constants"
 	"dbusvn/router/internal/db"
+	"dbusvn/router/internal/egress"
 	"dbusvn/router/internal/handlers/shared"
 	"dbusvn/router/internal/middleware"
 	"dbusvn/router/internal/promptcache"
@@ -10,6 +12,9 @@ import (
 	"dbusvn/router/internal/proxy/executor"
 	"dbusvn/router/internal/proxy/oauth"
 	"dbusvn/router/internal/resilience"
+	"dbusvn/router/internal/scheduler"
+	"dbusvn/router/internal/shaper"
+	"dbusvn/router/internal/warmup"
 	"net/http"
 	"time"
 
@@ -70,19 +75,33 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 	// Provider-level admission control. Defaults only: the breaker is
 	// per-provider and the semaphore per provider:account:proxy, so neither
 	// needs per-connection configuration to be useful.
-	return &ChatHandler{
+	h := &ChatHandler{
 		Repo: repo,
 		Client: &http.Client{
 			Transport: transport,
 			Timeout:   0, // no timeout for streaming support
 		},
-		TokenSaver:      cfg,
-		SemanticCache:   sc,
-		PromptCache:     pc,
-		Resilience:      resilience.DefaultController(),
-		stickyState:     make(map[string]*comboStickyState),
-		SessionAffinity: NewSessionAffinityStore(10000, 2*time.Hour),
+		TokenSaver:       cfg,
+		SemanticCache:    sc,
+		PromptCache:      pc,
+		Resilience:       resilience.DefaultController(),
+		stickyState:      make(map[string]*comboStickyState),
+		SessionAffinity:  NewSessionAffinityStore(10000, 2*time.Hour),
+		Profiles:         clientprofile.NewManager(nil),
+		Sessions:         clientprofile.NewSessions(nil),
+		Egress:           egress.NewManager(nil),
+		Shaper:           shaper.New(shaper.Config{}),
+		Warmup:           warmup.New(nil, warmup.Config{}),
+		AccountScheduler: scheduler.New(scheduler.Config{}),
 	}
+	if repo != nil && repo.RawDB() != nil {
+		raw := repo.RawDB()
+		h.Profiles = clientprofile.NewManagerDB(raw)
+		h.Sessions = clientprofile.NewSessions(raw)
+		h.Egress = egress.NewManager(raw)
+		h.Warmup = warmup.New(raw, warmup.Config{})
+	}
+	return h
 }
 
 // SetRateLimiter attaches the process-wide rate limiter so the metering path

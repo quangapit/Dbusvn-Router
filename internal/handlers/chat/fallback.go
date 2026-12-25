@@ -292,6 +292,16 @@ func (h *ChatHandler) handleAccountFallback(
 		ctx = internalproxy.WithSeatBudget(ctx, seatBudgetMs)
 	}
 
+	// Health-aware scheduler pass: after the configured strategy, keep a
+	// session on its bound account and skip cooling/restricted accounts.
+	if pinnedConn == nil && len(allConns) > 0 {
+		scheduled, schedErr := h.scheduleConnections(ctx, provider, allConns, model, "")
+		if schedErr != nil {
+			return schedErr
+		}
+		allConns = scheduled
+	}
+
 	// The strategy above ordered the rest of the rotation. The pin goes in
 	// front of it so the named account is tried first; the remaining accounts
 	// stay behind it for a retryable failure on the pin.

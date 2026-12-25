@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 
 	"dbusvn/router/internal/constants"
 	"dbusvn/router/internal/db"
+	"dbusvn/router/internal/egress"
 	"dbusvn/router/internal/log"
 	internalproxy "dbusvn/router/internal/proxy"
 )
@@ -60,7 +62,14 @@ func logProxyOnce(poolID, proxyURLStr, proxyType string) {
 // client: silently dropping the pool would send the request out from the real IP,
 // which is the one thing the assignment exists to prevent.
 func (h *ChatHandler) GetClientForConnection(connData *ConnectionData) (*http.Client, error) {
-	return h.getClientForConnection(connData)
+	client, err := h.getClientForConnection(connData)
+	if err != nil || client == nil || connData == nil || connData.ConnectionID == "" || h.Profiles == nil {
+		return client, err
+	}
+	if p, pErr := h.Profiles.Ensure(context.Background(), connData.ConnectionID); pErr == nil || p.ProfileID != "" {
+		client = h.Profiles.WrapClient(client, connData.ConnectionID, p)
+	}
+	return client, nil
 }
 
 func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Client, error) {
@@ -136,7 +145,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 			// The dial moves; the request keeps the URL it was built for.
 			connData.ResolvedProxyIsRelay = true
 			logProxyOnce(connData.ProxyPoolID, proxyURLStr, proxyType)
-			return h.relayClient(proxyURLStr), nil
+			return h.relayClient(proxyURLStr, connData.ConnectionID), nil
 		}
 	}
 
@@ -148,7 +157,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 			if u, ok := connData.ProviderSpecificData["vercelRelayUrl"].(string); ok && strings.TrimSpace(u) != "" {
 				connData.ResolvedProxyURL = strings.TrimSpace(u)
 				connData.ResolvedProxyIsRelay = true
-				return h.relayClient(strings.TrimSpace(u)), nil
+				return h.relayClient(strings.TrimSpace(u), connData.ConnectionID), nil
 			}
 			if en, ok := connData.ProviderSpecificData["connectionProxyEnabled"].(bool); ok {
 				proxyEnabled = en
@@ -228,6 +237,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 		if strictProxy {
 			cacheKey = strictCachePrefix + proxyURLStr
 		}
+		if connData.ConnectionID != "" {
+			cacheKey = "acct\x00" + connData.ConnectionID + "\x00" + cacheKey
+		}
 		proxyClientsMu.RLock()
 		client, ok := proxyClients[cacheKey]
 		proxyClientsMu.RUnlock()
@@ -277,8 +289,11 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 // Clients are cached per relay URL for the same reason the CONNECT ones are —
 // each pins a transport and its idle sockets — and the cache is the same map,
 // namespaced so a relay and an HTTP proxy on one URL cannot share an entry.
-func (h *ChatHandler) relayClient(relayURL string) *http.Client {
+func (h *ChatHandler) relayClient(relayURL, accountID string) *http.Client {
 	cacheKey := relayCachePrefix + relayURL
+	if accountID != "" {
+		cacheKey = "acct\x00" + accountID + "\x00" + cacheKey
+	}
 	proxyClientsMu.RLock()
 	client, ok := proxyClients[cacheKey]
 	proxyClientsMu.RUnlock()
@@ -341,6 +356,21 @@ func (h *ChatHandler) nextProxyURL(connData *ConnectionData, pool *db.ProxyPool)
 func (h *ChatHandler) selectProxyURL(connData *ConnectionData, pool *db.ProxyPool, refuseOnly bool) string {
 	provider := connData.Provider
 	refused := connData.RefusedProxies[connData.ProxyPoolID]
+
+	// Per-account sticky egress: once bound, this account+session keeps the
+	// same egress while it is healthy; failures fall back to the next one.
+	if h.Egress != nil && connData.ConnectionID != "" && len(pool.URLs) > 0 {
+		if u, err := h.Egress.Select(context.Background(), egress.SelectRequest{
+			AccountID: connData.ConnectionID,
+			SessionID: connData.SessionID,
+			PoolID:    pool.ID,
+			Provider:  provider,
+			URLs:      pool.URLs,
+			Exclude:   refused,
+		}); err == nil && u != "" {
+			return u
+		}
+	}
 
 	// Nothing to skip: the plain rotation is exactly right and costs one call.
 	if len(refused) == 0 && (refuseOnly || provider == "" || !hasProxyCooldownSupport(provider) || !poolHasCoolingProxy(provider, pool)) {

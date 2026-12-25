@@ -6,14 +6,19 @@ import (
 	"sync"
 	"time"
 
+	"dbusvn/router/internal/clientprofile"
 	"dbusvn/router/internal/db"
+	"dbusvn/router/internal/egress"
 	"dbusvn/router/internal/handlers/shared"
 	"dbusvn/router/internal/middleware"
 	"dbusvn/router/internal/models"
 	"dbusvn/router/internal/promptcache"
 	"dbusvn/router/internal/proxy"
 	"dbusvn/router/internal/resilience"
+	"dbusvn/router/internal/scheduler"
 	"dbusvn/router/internal/semanticcache"
+	"dbusvn/router/internal/shaper"
+	"dbusvn/router/internal/warmup"
 )
 
 type comboStickyState struct {
@@ -117,6 +122,15 @@ type ChatHandler struct {
 	// SessionAffinity pins client sessions to upstream connection accounts.
 	sessionAffinityMu sync.Mutex
 	SessionAffinity   *SessionAffinityStore
+
+	// Per-account client profile, lifecycle, sticky egress, pacing, warmup and
+	// health-aware scheduling. Nil managers fall back to legacy behavior.
+	Profiles         *clientprofile.Manager
+	Sessions         *clientprofile.Sessions
+	Egress           *egress.Manager
+	Shaper           *shaper.Shaper
+	Warmup           *warmup.Tracker
+	AccountScheduler *scheduler.Scheduler
 }
 
 // Type aliases for shared types

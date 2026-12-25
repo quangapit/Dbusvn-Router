@@ -343,6 +343,11 @@ func (h *ChatHandler) selectConnection(ctx context.Context, provider string, con
 				}
 				connections = h.applyConnectionStrategy(connections, effectiveStrat)
 			}
+			scheduled, schedErr := h.scheduleConnections(ctx, provider, connections, model, serviceKind)
+			if schedErr != nil {
+				return nil, nil, schedErr
+			}
+			connections = scheduled
 
 			for _, c := range connections {
 				if excludeSet[c.ID] {
@@ -459,6 +464,10 @@ func (h *ChatHandler) selectConnection(ctx context.Context, provider string, con
 		connData = parsed
 	}
 	connData.AuthType = conn.AuthType
+	connData.ConnectionID = conn.ID
+	if connData.Provider == "" {
+		connData.Provider = provider
+	}
 	// The dashboard's proxy assignment endpoint (upstream parity) stores the
 	// binding in providerSpecificData.proxyPoolId, while the top-level field is
 	// what this resolver reads. Accept both so a pool bound from either writer
