@@ -434,6 +434,9 @@ func (h *DashboardHandler) persistProbeResult(ctx context.Context, conn *models.
 			if clearErr := h.Repo.ClearConnectionAccountBanLock(conn.ID); clearErr != nil {
 				log.Warn("dashboard", "account ban clear failed", "conn", conn.ID, "error", clearErr)
 			}
+			if h.ChatH != nil && h.ChatH.Guard != nil {
+				h.ChatH.Guard.Reset(ctx, conn.ID)
+			}
 		}
 		if conn != nil && conn.Provider == "codex" {
 			chat.ClearCodexQuotaBlock(conn.ID)

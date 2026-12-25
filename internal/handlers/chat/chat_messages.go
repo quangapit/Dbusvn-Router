@@ -82,6 +82,10 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 	// later combo member may have left in another shape.
 	r = r.WithContext(translator.WithClientFormat(r.Context(), translator.ClientFormatClaude))
 	if !h.enforceModelAccess(w, r, modelName) {
+		h.recordClientReject(r.Context(), http.StatusForbidden, modelName)
+		return
+	}
+	if h.guardClientThrottle(w, r) {
 		return
 	}
 	// A Claude Code compaction turn may name a separate compact model. Both
@@ -96,6 +100,7 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 	r.Header.Del(claudeCompactHeader)
 	if compactModel != "" {
 		if !h.enforceModelAccess(w, r, compactModel) {
+			h.recordClientReject(r.Context(), http.StatusForbidden, compactModel)
 			return
 		}
 		// The context marker is the client's annotation of its own request,
@@ -122,6 +127,7 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 
 	modelInfo, err := h.resolveModelForRequest(r.Context(), prefs, modelName)
 	if err != nil {
+		h.recordClientReject(r.Context(), http.StatusBadRequest, reqBody.Model)
 		log.Error("chat", "resolve model failed", "error", err, "model", reqBody.Model)
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 		return

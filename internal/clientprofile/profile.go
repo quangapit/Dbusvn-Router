@@ -206,23 +206,32 @@ func (p Profile) ApplyHeaders(req *http.Request) {
 	if req == nil {
 		return
 	}
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	curUA := req.Header.Get("User-Agent")
+	usingProfileUA := curUA == "" || strings.EqualFold(curUA, "node") || strings.HasPrefix(curUA, "Go-http-client/") || strings.EqualFold(curUA, p.UserAgent)
+	if usingProfileUA {
+		req.Header.Set("User-Agent", p.UserAgent)
+	}
 	for k, v := range p.Headers {
-		if req.Header == nil {
-			req.Header = make(http.Header)
-		}
-		switch strings.ToLower(k) {
-		case "accept-encoding":
-			// Leave Go's transport to negotiate/decompress gzip; SSE lanes
-			// already pin identity explicitly, and forcing br/zstd here would
-			// hand handlers an encoded body they do not decode.
+		lk := strings.ToLower(k)
+		switch lk {
+		case "accept-encoding", "user-agent":
+			// Accept-Encoding is left to Go's transport so gzip is decoded;
+			// SSE lanes pin identity explicitly.
 		case "accept":
-			if cur := req.Header.Get("Accept"); cur == "" || cur == "*/*" || strings.Contains(strings.ToLower(cur), "application/json") {
+			if cur := req.Header.Get("Accept"); cur == "" || cur == "*/*" {
+				req.Header.Set(k, v)
+			}
+		case "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+			"sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "priority":
+			// Browser client hints only make sense with the profile's own UA.
+			if usingProfileUA {
 				req.Header.Set(k, v)
 			}
 		default:
-			if strings.EqualFold(k, "User-Agent") || strings.HasPrefix(strings.ToLower(k), "sec-") || strings.EqualFold(k, "Priority") {
-				req.Header.Set(k, v)
-			} else if req.Header.Get(k) == "" {
+			if req.Header.Get(k) == "" {
 				req.Header.Set(k, v)
 			}
 		}
@@ -320,6 +329,10 @@ func (t *profileTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	t.profile.ApplyHeaders(clone)
 	return base.RoundTrip(clone)
 }
+
+// Unwrap exposes the wrapped transport so proxy detection and strict-proxy
+// markers survive the profile wrapper.
+func (t *profileTransport) Unwrap() http.RoundTripper { return t.base }
 
 // CloseIdleConnections forwards to the wrapped transport when it supports it.
 func (t *profileTransport) CloseIdleConnections() {

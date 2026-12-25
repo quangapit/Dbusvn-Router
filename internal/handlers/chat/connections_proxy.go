@@ -57,6 +57,16 @@ func logProxyOnce(poolID, proxyURLStr, proxyType string) {
 	log.Debug("proxy", "routing requests via proxy pool", "pool", poolID, "url", proxyURLStr, "type", proxyType)
 }
 
+func (h *ChatHandler) guardEgressAllowed(proxyURL string) error {
+	if h == nil || h.Guard == nil || proxyURL == "" {
+		return nil
+	}
+	if ok, wait := h.Guard.EgressEligible(proxyURL); !ok {
+		return fmt.Errorf("egress is in guard cooldown for %s", wait.Round(time.Second))
+	}
+	return nil
+}
+
 // GetClientForConnection returns an http.Client configured with ProxyPool transport if set.
 // A connection bound to a pool that cannot serve traffic gets an error instead of a
 // client: silently dropping the pool would send the request out from the real IP,
@@ -134,6 +144,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 		// nothing about which one served the turn.
 		connData.ResolvedProxyURL = proxyURLStr
 
+		if err := h.guardEgressAllowed(proxyURLStr); err != nil {
+			return nil, err
+		}
 		if pool.IsEdgeRelay() {
 			// A relay is an HTTPS endpoint that forwards on x-relay-target /
 			// x-relay-path, not a CONNECT proxy: dialing it with http.ProxyURL
@@ -155,6 +168,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 		proxyURL := connData.ConnectionProxyURL
 		if connData.ProviderSpecificData != nil {
 			if u, ok := connData.ProviderSpecificData["vercelRelayUrl"].(string); ok && strings.TrimSpace(u) != "" {
+				if err := h.guardEgressAllowed(strings.TrimSpace(u)); err != nil {
+					return nil, err
+				}
 				connData.ResolvedProxyURL = strings.TrimSpace(u)
 				connData.ResolvedProxyIsRelay = true
 				return h.relayClient(strings.TrimSpace(u), connData.ConnectionID), nil
@@ -177,6 +193,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 		}
 		if proxyEnabled && proxyURL != "" {
 			proxyURLStr = proxyURL
+			if err := h.guardEgressAllowed(proxyURLStr); err != nil {
+				return nil, err
+			}
 			// The scheme travels in the URL; the dial gate below reads it off the
 			// parsed URL, so this only labels the log line.
 			proxyType = "http"
@@ -198,6 +217,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 			log.Error("proxy", "strict proxy enabled but none resolved", "pool", connData.ProxyPoolID, "proxyUrl", connData.ConnectionProxyURL)
 			return nil, fmt.Errorf("%w: the connection enables a proxy but resolves none", internalproxy.ErrStrictProxyRequired)
 		}
+		connData.ResolvedProxyURL = ""
+		connData.ResolvedProxyPool = ""
+		connData.ResolvedProxyIsRelay = false
 		return h.Client, nil
 	}
 	logProxyOnce(connData.ProxyPoolID, proxyURLStr, proxyType)
@@ -219,6 +241,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 			log.Error("proxy", "strict proxy enabled but proxy url invalid", "url", proxyURLStr)
 			return nil, fmt.Errorf("%w: unparseable proxy url %q", internalproxy.ErrStrictProxyRequired, proxyURLStr)
 		}
+		connData.ResolvedProxyURL = ""
+		connData.ResolvedProxyPool = ""
+		connData.ResolvedProxyIsRelay = false
 		return h.Client, nil
 	}
 
@@ -228,6 +253,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 	// went out through the proxy.
 	if target := connData.BaseURL; target != "" && internalproxy.ShouldBypassNoProxy(target, noProxy) {
 		log.Debug("proxy", "target matches noProxy, routing direct", "pool", connData.ProxyPoolID, "target", target)
+		connData.ResolvedProxyURL = ""
+		connData.ResolvedProxyPool = ""
+		connData.ResolvedProxyIsRelay = false
 		return h.Client, nil
 	}
 
@@ -280,6 +308,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 
 	// A pool type the transport cannot dial falls back to the connection's
 	// plain client. Relay pools never reach here: they are answered above.
+	connData.ResolvedProxyURL = ""
+	connData.ResolvedProxyPool = ""
+	connData.ResolvedProxyIsRelay = false
 	return h.Client, nil
 }
 
@@ -357,33 +388,72 @@ func (h *ChatHandler) selectProxyURL(connData *ConnectionData, pool *db.ProxyPoo
 	provider := connData.Provider
 	refused := connData.RefusedProxies[connData.ProxyPoolID]
 
+	urls := pool.URLs
+	guardFiltered := false
+	if h.Guard != nil && len(urls) > 0 {
+		allowed := make([]string, 0, len(urls))
+		for _, u := range urls {
+			if ok, _ := h.Guard.EgressEligible(u); ok {
+				allowed = append(allowed, u)
+			}
+		}
+		if len(allowed) == 0 {
+			return ""
+		}
+		if len(allowed) != len(urls) {
+			guardFiltered = true
+		}
+		urls = allowed
+	}
+	allowedSet := make(map[string]bool, len(urls))
+	for _, u := range urls {
+		allowedSet[u] = true
+	}
+	nextAllowed := func() string {
+		for i := 0; i < len(pool.URLs); i++ {
+			cand := pool.NextURL()
+			if allowedSet[cand] {
+				return cand
+			}
+		}
+		return ""
+	}
+
 	// Per-account sticky egress: once bound, this account+session keeps the
 	// same egress while it is healthy; failures fall back to the next one.
-	if h.Egress != nil && connData.ConnectionID != "" && len(pool.URLs) > 0 {
-		if u, err := h.Egress.Select(context.Background(), egress.SelectRequest{
+	if h.Egress != nil && connData.ConnectionID != "" && len(urls) > 0 {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if u, err := h.Egress.Select(sctx, egress.SelectRequest{
 			AccountID: connData.ConnectionID,
 			SessionID: connData.SessionID,
 			PoolID:    pool.ID,
 			Provider:  provider,
-			URLs:      pool.URLs,
+			URLs:      urls,
 			Exclude:   refused,
 		}); err == nil && u != "" {
 			return u
+		} else if guardFiltered {
+			// A guard-blocked egress must never be reached through the legacy
+			// rotation fallback.
+			return ""
 		}
 	}
 
 	// Nothing to skip: the plain rotation is exactly right and costs one call.
 	if len(refused) == 0 && (refuseOnly || provider == "" || !hasProxyCooldownSupport(provider) || !poolHasCoolingProxy(provider, pool)) {
-		return pool.NextURL()
+		return nextAllowed()
 	}
 
 	now := time.Now()
-	urls := pool.URLs
 
 	// Pass 1: prefer a URL that is neither spent this turn nor cooling down.
 	if !refuseOnly && provider != "" && hasProxyCooldownSupport(provider) {
 		for i := 0; i <= len(urls); i++ {
-			candidate := pool.NextURL()
+			candidate := nextAllowed()
+			if candidate == "" {
+				return ""
+			}
 			if refused[candidate] || proxyCoolingDown(provider, candidate, now) {
 				continue
 			}
@@ -394,17 +464,20 @@ func (h *ChatHandler) selectProxyURL(connData *ConnectionData, pool *db.ProxyPoo
 	// Pass 2: if every remaining URL is cooling (or refuseOnly is true), still
 	// return any unrefused URL rather than aborting with "".
 	for i := 0; i <= len(urls); i++ {
-		candidate := pool.NextURL()
+		candidate := nextAllowed()
+		if candidate == "" {
+			return ""
+		}
 		if !refused[candidate] {
 			return candidate
 		}
 	}
 
 	// Every URL in this pool was refused during this turn.
-	if len(refused) > 0 {
+	if len(refused) > 0 || guardFiltered {
 		return ""
 	}
-	return pool.NextURL()
+	return nextAllowed()
 }
 
 // poolHasUnrefusedURL reports whether pool holds at least one URL not yet

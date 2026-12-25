@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"dbusvn/router/internal/accountguard"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -11,8 +13,11 @@ import (
 
 	"dbusvn/router/internal/handlerutil"
 	"dbusvn/router/internal/models"
+	"dbusvn/router/internal/providers"
+	internalproxy "dbusvn/router/internal/proxy"
 	"dbusvn/router/internal/scheduler"
 	"dbusvn/router/internal/shaper"
+	"dbusvn/router/internal/toolguard"
 )
 
 // scheduleConnections runs the health-aware scheduler after the configured
@@ -26,6 +31,7 @@ func (h *ChatHandler) scheduleConnections(ctx context.Context, provider string, 
 	now := time.Now().UTC()
 	kind := warmupKind(serviceKind)
 	accounts := make([]scheduler.Account, 0, len(conns))
+	restrictedCount := 0
 	for _, c := range conns {
 		if c == nil {
 			continue
@@ -44,6 +50,13 @@ func (h *ChatHandler) scheduleConnections(ctx context.Context, provider string, 
 			busy = st.CooldownUntil.After(now)
 		}
 		restricted := false
+		blockedByGuard := false
+		if h.Guard != nil && guardableAccountID(c.ID) != "" {
+			if ok, _ := h.Guard.Eligible(ctx, c.ID); !ok {
+				restricted = true
+				blockedByGuard = true
+			}
+		}
 		if h.Warmup != nil {
 			createdAt := parseConnTime(c.CreatedAt)
 			lastUsed := parseConnTimePtr(c.LastUsedAt)
@@ -51,6 +64,10 @@ func (h *ChatHandler) scheduleConnections(ctx context.Context, provider string, 
 				restricted = true
 			}
 		}
+		if restricted {
+			restrictedCount++
+		}
+		_ = blockedByGuard
 		accounts = append(accounts, scheduler.Account{
 			ID: c.ID, Provider: provider, Health: health, InFlight: inFlight,
 			LastUsed: parseConnTimePtr(c.LastUsedAt), Disabled: c.IsActive != 1,
@@ -58,16 +75,24 @@ func (h *ChatHandler) scheduleConnections(ctx context.Context, provider string, 
 		})
 	}
 	sessionID := handlerutil.GetSessionID(ctx)
-	ordered, err := h.AccountScheduler.Select(provider, sessionID, accounts)
+	ordered, err := h.AccountScheduler.SelectEx(provider, model, sessionID, accounts, providers.BindsConversations(provider))
 	if err != nil {
 		if errors.Is(err, scheduler.ErrSessionUnavailable) {
-			return nil, fmt.Errorf("session account unavailable for provider %s", provider)
+			return nil, guardUnavailableError("session account unavailable for provider " + provider)
 		}
-		// NoAccount: keep the legacy candidate list so the existing cooldown
-		// reporting and forced-fallback logic remain in charge.
+		// If accounts exist but are all guard-blocked or warmup-restricted, do
+		// not fall back to the raw list: that would bypass the protection.
+		if restrictedCount > 0 {
+			return nil, guardUnavailableError("no eligible account for provider " + provider)
+		}
+		// NoAccount with no restriction: keep the legacy candidate list so the
+		// existing cooldown reporting and forced-fallback logic remain in charge.
 		return conns, nil
 	}
 	if len(ordered) == 0 {
+		if restrictedCount > 0 {
+			return nil, guardUnavailableError("no eligible account for provider " + provider)
+		}
 		return conns, nil
 	}
 	byID := make(map[string]*models.ProviderConnection, len(conns))
@@ -137,16 +162,25 @@ func endpointKind(endpoint string) string {
 // finishAccountAttempt records health, pacing/backoff, egress audit and warmup
 // progress. A 4xx/429 lowers health but never resets the fixed client profile
 // or cookie jar.
-func (h *ChatHandler) finishAccountAttempt(ctx context.Context, connData *ConnectionData, provider, accountID, sessionID, requestKind string, err error, started time.Time) {
+func (h *ChatHandler) finishAccountAttempt(ctx context.Context, connData *ConnectionData, provider, model, accountID, sessionID, requestKind string, err error, started time.Time) accountguard.Decision {
 	status := http.StatusOK
 	var retryAfter time.Duration
+	var guardUE *upstreamError
 	if err != nil {
 		var ue *upstreamError
-		if errors.As(err, &ue) {
+		var zc *internalproxy.ZeroContentError
+		if errors.Is(context.Cause(ctx), errComboResponseTimeout) {
+			status = http.StatusGatewayTimeout
+		} else if errors.As(err, &ue) {
+			guardUE = ue
 			status = ue.StatusCode
 			retryAfter, _ = parseRetryAfterHeader(ue.Header.Get("Retry-After"))
-		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		} else if errors.As(err, &zc) {
+			status = http.StatusOK
+		} else if errors.Is(err, context.Canceled) && ctx.Err() == context.Canceled {
 			status = 499
+		} else if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			status = http.StatusGatewayTimeout
 		} else {
 			status = 0
 		}
@@ -154,30 +188,135 @@ func (h *ChatHandler) finishAccountAttempt(ctx context.Context, connData *Connec
 	latency := time.Since(started)
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	if h.Sessions != nil && accountID != "" {
+
+	egressURL := "direct"
+	poolID := ""
+	if connData != nil {
+		if connData.ResolvedProxyURL != "" {
+			egressURL = connData.ResolvedProxyURL
+		}
+		poolID = connData.ProxyPoolID
+	}
+	ev := accountguard.Event{
+		AccountID:  guardableAccountID(accountID),
+		Provider:   provider,
+		Model:      model,
+		SessionID:  sessionID,
+		EgressURL:  egressURL,
+		Status:     status,
+		RetryAfter: retryAfter,
+	}
+	if err != nil {
+		ev.ErrText = err.Error()
+		var ue *upstreamError
+		if errors.As(err, &ue) {
+			ev.Body = ue.Body
+			if ue.Local {
+				ev.Local = true
+			}
+		}
+		if _, refused := providerLimitRefusal(err); refused {
+			ev.Local = true
+		}
+		if f, ok := toolguard.ClassifyError(status, ev.ErrText); ok {
+			switch f.Signal {
+			case toolguard.SignalToolSchema:
+				ev.ToolSignal = accountguard.KindToolSchema
+			case toolguard.SignalClientShape:
+				ev.ToolSignal = accountguard.KindClientShape
+			}
+		}
+	}
+	if k := requestKeyFromContext(ctx); k != nil {
+		ev.ClientKey = k.ID
+	}
+	decision := accountguard.Decision{Kind: accountguard.KindOK, Scope: accountguard.ScopeNone, Action: accountguard.ActionNone, State: accountguard.StateHealthy}
+	if h.Guard != nil {
+		decision = h.Guard.Record(pctx, ev)
+	} else if status >= 400 || status == 0 {
+		decision = accountguard.Classify(ev)
+	}
+	if guardUE != nil {
+		guardUE.GuardScope = string(decision.Scope)
+	}
+	accountScope := decision.Scope == accountguard.ScopeAccount
+	success := decision.Kind == accountguard.KindOK
+
+	if h.Sessions != nil && accountID != "" && (success || accountScope) {
 		h.Sessions.RecordStatus(pctx, accountID, status)
 	}
-	if h.Shaper != nil && accountID != "" {
+	if h.Shaper != nil && accountID != "" && (success || accountScope) {
 		h.Shaper.Record(pctx, accountID, status, retryAfter, time.Time{})
 	}
 	if h.Egress != nil && accountID != "" {
-		egressURL := "direct"
-		poolID := ""
-		if connData != nil {
-			if connData.ResolvedProxyURL != "" {
-				egressURL = connData.ResolvedProxyURL
-			}
-			poolID = connData.ProxyPoolID
-		}
-		h.Egress.Report(pctx, accountID, sessionID, poolID, egressURL, provider, status, retryAfter, latency, time.Now())
+		h.Egress.ReportOutcome(pctx, accountID, sessionID, poolID, egressURL, provider, status, retryAfter, latency, time.Now(), decision.Scope == accountguard.ScopeEgress || ((status == 0 || status == http.StatusGatewayTimeout) && egressURL != "direct"))
 	}
-	if h.Warmup != nil && accountID != "" && status >= 200 && status < 400 {
+	if h.Warmup != nil && accountID != "" && success {
 		kind := warmupKind(requestKind)
-		_, _ = h.Warmup.Record(pctx, accountID, kind, time.Now())
+		var createdAt time.Time
+		if connData != nil {
+			createdAt = connData.AccountCreatedAt
+		}
+		_, _ = h.Warmup.Record(pctx, accountID, kind, createdAt, time.Now())
 	}
-	if h.AccountScheduler != nil && accountID != "" && status >= 200 && status < 400 {
-		h.AccountScheduler.BindSession(provider, sessionID, accountID)
+	if h.AccountScheduler != nil && accountID != "" && success {
+		h.AccountScheduler.BindSession(provider, model, sessionID, accountID)
 	}
+	return decision
+}
+
+func guardableAccountID(accountID string) string {
+	if accountID == "" || accountID == "noauth" || accountID == "default" {
+		return ""
+	}
+	return accountID
+}
+
+func guardUnavailableError(reason string) error {
+	body, err := json.Marshal(map[string]any{
+		"error": map[string]string{"type": "account_unavailable", "message": reason},
+	})
+	if err != nil {
+		body = []byte(`{"error":{"type":"account_unavailable","message":"account unavailable"}}`)
+	}
+	return &upstreamError{StatusCode: http.StatusServiceUnavailable, Body: body, Local: true}
+}
+
+func (h *ChatHandler) recordClientReject(ctx context.Context, status int, model string) {
+	if h == nil || h.Guard == nil {
+		return
+	}
+	k := requestKeyFromContext(ctx)
+	if k == nil || k.ID == "" {
+		return
+	}
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	h.Guard.Record(pctx, accountguard.Event{
+		ClientKey: k.ID, Model: model, Status: status, ClientError: true,
+		ErrText: "client request rejected before dispatch", Now: time.Now(),
+	})
+}
+
+func (h *ChatHandler) guardClientThrottle(w http.ResponseWriter, r *http.Request) bool {
+	if h == nil || h.Guard == nil || r == nil {
+		return false
+	}
+	k := requestKeyFromContext(r.Context())
+	if k == nil || k.ID == "" {
+		return false
+	}
+	blocked, wait := h.Guard.ClientBlocked(k.ID)
+	if !blocked {
+		return false
+	}
+	secs := int(wait.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	w.Header().Set("Retry-After", fmt.Sprintf("%d", secs))
+	handlerutil.WriteJSONError(w, http.StatusTooManyRequests, "client temporarily throttled by account guard")
+	return true
 }
 
 func shaperBackoffSeconds(level int) float64 {

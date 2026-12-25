@@ -5,7 +5,9 @@ package egress
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -42,14 +44,35 @@ type binding struct {
 }
 
 type Manager struct {
-	db       *sql.DB
-	mu       sync.Mutex
-	bindings map[string]binding
-	health   map[string]healthState
+	db        *sql.DB
+	mu        sync.Mutex
+	persistMu sync.Mutex
+	bindings  map[string]binding
+	health    map[string]healthState
 }
 
 func NewManager(db *sql.DB) *Manager {
-	return &Manager{db: db, bindings: make(map[string]binding), health: make(map[string]healthState)}
+	m := &Manager{db: db, bindings: make(map[string]binding), health: make(map[string]healthState)}
+	if db != nil {
+		rows, err := db.Query(`SELECT egress_url, health_score, cooldown_until, last_success_at, last_failure_at FROM egress_health`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var key, cooldown, lastS, lastF string
+				var score float64
+				if err := rows.Scan(&key, &score, &cooldown, &lastS, &lastF); err != nil {
+					continue
+				}
+				var h healthState
+				h.Health = score
+				h.CooldownUntil, _ = time.Parse(time.RFC3339Nano, cooldown)
+				h.LastSuccess, _ = time.Parse(time.RFC3339Nano, lastS)
+				h.LastFailure, _ = time.Parse(time.RFC3339Nano, lastF)
+				m.health[key] = h
+			}
+		}
+	}
+	return m
 }
 
 func bindKey(accountID, sessionID string) string {
@@ -60,7 +83,7 @@ func bindKey(accountID, sessionID string) string {
 }
 
 func (m *Manager) healthLocked(url string) healthState {
-	if h, ok := m.health[url]; ok {
+	if h, ok := m.health[hashURL(url)]; ok {
 		return h
 	}
 	return healthState{Health: 1}
@@ -88,27 +111,44 @@ func (m *Manager) Select(ctx context.Context, req SelectRequest) (string, error)
 	key := bindKey(req.AccountID, req.SessionID)
 	m.mu.Lock()
 	b, ok := m.bindings[key]
+	m.mu.Unlock()
 	if !ok && m.db != nil {
 		var poolID, urlStr, boundAt, lastUsed string
 		err := m.db.QueryRowContext(ctx, `SELECT pool_id, egress_url, bound_at, last_used_at FROM account_egress_bindings WHERE account_id = ? AND session_id = ?`, req.AccountID, sessionKey(req.SessionID)).Scan(&poolID, &urlStr, &boundAt, &lastUsed)
 		if err == nil {
+			if !contains(req.URLs, urlStr) {
+				for _, cand := range req.URLs {
+					if hashURL(cand) == urlStr || redactURL(cand) == urlStr {
+						urlStr = cand
+						break
+					}
+				}
+			}
 			b = binding{PoolID: poolID, EgressURL: urlStr}
 			b.BoundAt, _ = time.Parse(time.RFC3339, boundAt)
 			b.LastUsed, _ = time.Parse(time.RFC3339, lastUsed)
-			m.bindings[key] = b
-			ok = true
-		} else if err != sql.ErrNoRows {
+			m.mu.Lock()
+			if existing, exists := m.bindings[key]; exists {
+				b, ok = existing, true
+			} else {
+				m.bindings[key] = b
+				ok = true
+			}
 			m.mu.Unlock()
+		} else if err != sql.ErrNoRows {
 			return "", fmt.Errorf("egress binding read: %w", err)
 		}
 	}
-	if ok && req.Exclude[b.EgressURL] == false && contains(req.URLs, b.EgressURL) && m.availableLocked(b.EgressURL, now) {
+	m.mu.Lock()
+	if cur, exists := m.bindings[key]; exists {
+		b, ok = cur, true
+	}
+	if ok && !req.Exclude[b.EgressURL] && contains(req.URLs, b.EgressURL) && m.availableLocked(b.EgressURL, now) {
 		b.LastUsed = now
 		m.bindings[key] = b
 		m.mu.Unlock()
 		return b.EgressURL, nil
 	}
-	// Pick a healthy unexcluded fallback, preserving pool order as tie-break.
 	chosen := ""
 	for _, u := range req.URLs {
 		if req.Exclude[u] {
@@ -158,6 +198,8 @@ func (m *Manager) persistBinding(ctx context.Context, req SelectRequest, b bindi
 	if m.db == nil {
 		return
 	}
+	m.persistMu.Lock()
+	defer m.persistMu.Unlock()
 	now := time.Now().UTC().Format(time.RFC3339)
 	boundAt := b.BoundAt.UTC().Format(time.RFC3339)
 	if b.BoundAt.IsZero() {
@@ -170,15 +212,24 @@ ON CONFLICT(account_id, session_id) DO UPDATE SET
   pool_id = excluded.pool_id,
   egress_url = excluded.egress_url,
   last_used_at = excluded.last_used_at`,
-		req.AccountID, sessionKey(req.SessionID), req.PoolID, b.EgressURL, boundAt, b.LastUsed.UTC().Format(time.RFC3339))
+		req.AccountID, sessionKey(req.SessionID), req.PoolID, hashURL(b.EgressURL), boundAt, b.LastUsed.UTC().Format(time.RFC3339))
 }
 
-// Report records the result of a request that used egressURL and adjusts its
-// health/cooldown. It also appends the reconciliation row.
+// Report records the result and applies egress health rules. It is kept for
+// callers (health checks/tests) that explicitly own an egress verdict.
 func (m *Manager) Report(ctx context.Context, accountID, sessionID, poolID, egressURL, provider string, status int, retryAfter, latency time.Duration, now time.Time) {
+	m.ReportOutcome(ctx, accountID, sessionID, poolID, egressURL, provider, status, retryAfter, latency, now, true)
+}
+
+// ReportOutcome always appends the audit row, but only changes egress health
+// when penalize is true (or the request succeeded). Account-scoped errors such
+// as a quota 429 must not cool a shared egress.
+func (m *Manager) ReportOutcome(ctx context.Context, accountID, sessionID, poolID, egressURL, provider string, status int, retryAfter, latency time.Duration, now time.Time, penalize bool) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
+	m.persistMu.Lock()
+	defer m.persistMu.Unlock()
 	m.mu.Lock()
 	h := m.healthLocked(egressURL)
 	switch {
@@ -189,34 +240,38 @@ func (m *Manager) Report(ctx context.Context, accountID, sessionID, poolID, egre
 		}
 		h.LastSuccess = now
 		h.CooldownUntil = time.Time{}
-	case status == 429:
-		h.Health -= 0.25
-		h.LastFailure = now
-		cool := retryAfter
-		if cool <= 0 {
-			cool = 30 * time.Second
+	case penalize:
+		switch {
+		case status == 429:
+			h.Health -= 0.25
+			h.LastFailure = now
+			cool := retryAfter
+			if cool <= 0 {
+				cool = 30 * time.Second
+			}
+			h.CooldownUntil = now.Add(cool)
+		case status >= 500 || status == 0:
+			h.Health -= 0.15
+			h.LastFailure = now
+			cool := retryAfter
+			if cool <= 0 {
+				cool = 10 * time.Second
+			}
+			h.CooldownUntil = now.Add(cool)
+		default:
+			h.Health -= 0.05
+			h.LastFailure = now
 		}
-		h.CooldownUntil = now.Add(cool)
-	case status >= 500 || status == 0:
-		h.Health -= 0.15
-		h.LastFailure = now
-		cool := retryAfter
-		if cool <= 0 {
-			cool = 10 * time.Second
-		}
-		h.CooldownUntil = now.Add(cool)
-	default:
-		h.Health -= 0.05
-		h.LastFailure = now
 	}
 	if h.Health < 0.1 {
 		h.Health = 0.1
 	}
-	m.health[egressURL] = h
+	m.health[hashURL(egressURL)] = h
 	m.mu.Unlock()
 	if m.db != nil {
-		ts := now.UTC().Format(time.RFC3339)
-		_, _ = m.db.ExecContext(ctx, `
+		ts := dbTime(now)
+		if penalize || (status >= 200 && status < 400) {
+			_, _ = m.db.ExecContext(ctx, `
 INSERT INTO egress_health(egress_url, health_score, cooldown_until, last_success_at, last_failure_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(egress_url) DO UPDATE SET
@@ -224,18 +279,38 @@ ON CONFLICT(egress_url) DO UPDATE SET
   cooldown_until = excluded.cooldown_until,
   last_success_at = excluded.last_success_at,
   last_failure_at = excluded.last_failure_at,
-  updated_at = excluded.updated_at`, egressURL, h.Health, formatTime(h.CooldownUntil), formatTime(h.LastSuccess), formatTime(h.LastFailure), ts)
+  updated_at = excluded.updated_at
+WHERE excluded.updated_at >= egress_health.updated_at`, hashURL(egressURL), h.Health, formatTime(h.CooldownUntil), formatTime(h.LastSuccess), formatTime(h.LastFailure), ts)
+		}
 		_, _ = m.db.ExecContext(ctx, `
 INSERT INTO egress_requests(timestamp, request_id, account_id, session_id, pool_id, egress_url, egress_kind, status_code, outcome, latency_ms)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, "", accountID, sessionKey(sessionID), poolID, egressURL, egressKind(egressURL), int64(status), outcome(status), latency.Milliseconds())
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, "", accountID, sessionKey(sessionID), poolID, redactURL(egressURL), egressKind(egressURL), int64(status), outcome(status), latency.Milliseconds())
 	}
+}
+
+func hashURL(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func redactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u == nil || u.User == nil {
+		return raw
+	}
+	u.User = url.User("***")
+	return u.String()
+}
+
+func dbTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
 func formatTime(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.UTC().Format(time.RFC3339)
+	return dbTime(t)
 }
 
 func outcome(status int) string {
@@ -283,12 +358,13 @@ func (m *Manager) CheckHealth(ctx context.Context, egressURL, targetURL string, 
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		m.Report(ctx, "healthcheck", "healthcheck", "", egressURL, "", 0, 0, 0, time.Now())
+		m.ReportOutcome(ctx, "healthcheck", "healthcheck", "", egressURL, "", 0, 0, 0, time.Now(), true)
 		return fmt.Errorf("egress health check: %w", err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	m.Report(ctx, "healthcheck", "healthcheck", "", egressURL, "", resp.StatusCode, 0, 0, time.Now())
+	penalize := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+	m.ReportOutcome(ctx, "healthcheck", "healthcheck", "", egressURL, "", resp.StatusCode, 0, 0, time.Now(), penalize)
 	if resp.StatusCode >= 500 {
 		return fmt.Errorf("egress health check: status %d", resp.StatusCode)
 	}

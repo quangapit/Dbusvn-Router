@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -39,6 +40,9 @@ func (h *ChatHandler) clearOAuthAccountPark(connectionID string) {
 	}
 	if err := h.Repo.ClearConnectionOAuthLock(connectionID); err != nil {
 		log.Warn("oauth", "clear account park failed", "conn", connectionID, "error", err)
+	}
+	if h.Guard != nil {
+		h.Guard.ResetTransient(context.Background(), connectionID)
 	}
 }
 

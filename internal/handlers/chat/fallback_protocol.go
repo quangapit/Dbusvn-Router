@@ -26,6 +26,9 @@ func requestDeadlineBody() []byte {
 // merely still queued upstream. Only an explicit cancel counts, plus the 499
 // this package already produced.
 func isClientCanceled(ctx context.Context, err error) bool {
+	if ctx != nil && errors.Is(context.Cause(ctx), errComboResponseTimeout) {
+		return false
+	}
 	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return true
 	}

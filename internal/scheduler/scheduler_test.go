@@ -15,7 +15,7 @@ func TestSelectsHealthyLeastBusyAndExcludesRestricted(t *testing.T) {
 		{ID: "c", Provider: "p", Health: 1, Restricted: true},
 		{ID: "d", Provider: "p", Health: 0.5},
 	}
-	got, err := s.Select("p", "", cands)
+	got, err := s.Select("p", "", "", cands)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,13 +35,13 @@ func TestSessionStickyNeverLeaksWhenUnavailable(t *testing.T) {
 		{ID: "a", Provider: "p", Health: 1},
 		{ID: "b", Provider: "p", Health: 1},
 	}
-	got, err := s.Select("p", "sess-1", cands)
+	got, err := s.Select("p", "m", "sess-1", cands)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bound := got[0].ID
-	s.BindSession("p", "sess-1", bound)
-	if b := s.BoundAccount("p", "sess-1"); b != bound {
+	s.BindSession("p", "m", "sess-1", bound)
+	if b := s.BoundAccount("p", "m", "sess-1"); b != bound {
 		t.Fatalf("session bound to %q, want %q", b, bound)
 	}
 	// Make the bound account busy; the session must not leak to the sibling.
@@ -50,12 +50,29 @@ func TestSessionStickyNeverLeaksWhenUnavailable(t *testing.T) {
 			cands[i].Busy = true
 		}
 	}
-	if _, err := s.Select("p", "sess-1", cands); !errors.Is(err, ErrSessionUnavailable) {
+	if _, err := s.Select("p", "m", "sess-1", cands); !errors.Is(err, ErrSessionUnavailable) {
 		t.Fatalf("err = %v, want ErrSessionUnavailable", err)
 	}
 	// A different session can still use the healthy sibling.
-	got, err = s.Select("p", "sess-2", cands)
+	got, err = s.Select("p", "m", "sess-2", cands)
 	if err != nil || got[0].ID == bound {
 		t.Fatalf("new session select = %+v err=%v", got, err)
+	}
+}
+
+func TestSessionBindingIsScopedByModel(t *testing.T) {
+	s := New(Config{SessionIdleTTL: time.Hour})
+	cands := []Account{{ID: "a", Provider: "p", Health: 1}, {ID: "b", Provider: "p", Health: 1}}
+	got, err := s.Select("p", "model-a", "sess", cands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.BindSession("p", "model-a", "sess", got[0].ID)
+	// A different model must still be selectable even if the bound account is
+	// not a candidate for that model.
+	candsB := []Account{{ID: "b", Provider: "p", Health: 1}}
+	gotB, err := s.Select("p", "model-b", "sess", candsB)
+	if err != nil || gotB[0].ID != "b" {
+		t.Fatalf("model-b select = %+v err=%v", gotB, err)
 	}
 }

@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+
+	"dbusvn/router/internal/accountguard"
 	"net/http"
 	"sync"
 	"time"
@@ -131,6 +133,7 @@ type ChatHandler struct {
 	Shaper           *shaper.Shaper
 	Warmup           *warmup.Tracker
 	AccountScheduler *scheduler.Scheduler
+	Guard            *accountguard.Guard
 }
 
 // Type aliases for shared types

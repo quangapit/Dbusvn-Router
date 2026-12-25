@@ -9,27 +9,36 @@ import (
 	json "dbusvn/router/internal/fastjson"
 	"dbusvn/router/internal/log"
 	"dbusvn/router/internal/resilience"
+	"dbusvn/router/internal/toolguard"
 )
 
-// CheckStalledToolLoopOpenAI logs a stalled tool loop and always returns false:
-// the turn is left to the model, and nothing is written to w.
+// CheckStalledToolLoopOpenAI inspects tool history; on a stalled loop it writes
+// a safe intervention response and returns true so the loop stops before it can
+// burn the provider account. Non-loop findings are logged only.
 func (h *ChatHandler) CheckStalledToolLoopOpenAI(w http.ResponseWriter, messages []map[string]any, model string, isStream bool) bool {
-	i := resilience.InspectHistoryTurns(messages, resilience.DefaultStalledToolLoopThreshold)
-	if i == nil {
-		return false
+	res := toolguard.InspectMessages(messages)
+	for _, f := range res.Findings {
+		log.Warn("toolguard", "tool flow issue detected", "signal", f.Signal, "tool", f.Tool, "count", f.Count, "action", f.Action, "model", model)
 	}
-	log.Warn("resilience", "stalled tool loop detected", "tool", i.ToolName, "count", i.CallCount, "model", model)
+	if res.Intervention != nil {
+		writeStalledToolLoopOpenAI(w, res.Intervention, model, isStream)
+		return true
+	}
 	return false
 }
 
-// CheckStalledToolLoopClaude logs a stalled tool loop and always returns false:
-// the turn is left to the model, and nothing is written to w.
+// CheckStalledToolLoopClaude inspects tool history; on a stalled loop it writes
+// a safe intervention response and returns true so the loop stops before it can
+// burn the provider account. Non-loop findings are logged only.
 func (h *ChatHandler) CheckStalledToolLoopClaude(w http.ResponseWriter, messages []map[string]any, model string, isStream bool) bool {
-	i := resilience.InspectHistoryTurns(messages, resilience.DefaultStalledToolLoopThreshold)
-	if i == nil {
-		return false
+	res := toolguard.InspectMessages(messages)
+	for _, f := range res.Findings {
+		log.Warn("toolguard", "tool flow issue detected", "signal", f.Signal, "tool", f.Tool, "count", f.Count, "action", f.Action, "model", model)
 	}
-	log.Warn("resilience", "stalled tool loop detected", "tool", i.ToolName, "count", i.CallCount, "model", model)
+	if res.Intervention != nil {
+		writeStalledToolLoopClaude(w, res.Intervention, model, isStream)
+		return true
+	}
 	return false
 }
 

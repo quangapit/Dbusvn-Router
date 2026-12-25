@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"dbusvn/router/internal/accountguard"
 	"dbusvn/router/internal/clientprofile"
 	"dbusvn/router/internal/constants"
 	"dbusvn/router/internal/db"
@@ -93,6 +94,7 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 		Shaper:           shaper.New(shaper.Config{}),
 		Warmup:           warmup.New(nil, warmup.Config{}),
 		AccountScheduler: scheduler.New(scheduler.Config{}),
+		Guard:            accountguard.New(nil),
 	}
 	if repo != nil && repo.RawDB() != nil {
 		raw := repo.RawDB()
@@ -100,6 +102,7 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 		h.Sessions = clientprofile.NewSessions(raw)
 		h.Egress = egress.NewManager(raw)
 		h.Warmup = warmup.New(raw, warmup.Config{})
+		h.Guard = accountguard.New(raw)
 	}
 	return h
 }

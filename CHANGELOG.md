@@ -2,6 +2,23 @@
 
 All notable changes to Dbusvn Router are documented in this file.
 
+## [1.0.13] - 2026-12-25
+
+### Added
+- Per-account client profiles with fixed coherent browser headers, separate cookie jars, and per-account session lifecycle/health tracking; 4xx/429 responses lower health without resetting the fixed profile.
+- Sticky egress binding per account+session with egress health/cooldown, fallback, credential-safe hashed persistence, and per-request egress audit.
+- Per-account request shaper with rate, burst, jitter, concurrency limit and Retry-After/429/5xx/quota-reset backoff.
+- Graduated warm-up for new or long-idle accounts with daily request thresholds and request-kind restrictions.
+- Health-aware scheduler with model-scoped sticky sessions, strict stickiness only for conversation-bound providers, and failover for ordinary providers.
+- Account guard and tool guard: unified scope classification for ban, quota, re-auth/reconnect, egress/IP, provider, request, client-shape and tool-flow signals; persistent guard states/audit; client scan burst throttling; stalled tool-loop intervention and tool-model/credential-safe audit.
+- SQLite and PostgreSQL schema for client profiles, sessions, egress bindings/audit, warm-up and guard state/events.
+
+### Fixed
+- Local/provider-limit refusals no longer park provider accounts; egress/IP errors no longer lock accounts.
+- Proxy-profile transport preserves proxy and strict-proxy markers; proxy credentials are not stored in guard/egress audit rows.
+- Sticky sessions no longer fail whole requests when a bound ordinary account is temporarily unavailable; combo timeout is reported as 504 instead of client-cancel 499.
+- Warm-up, egress health persistence, client throttle false positives, tool-loop false intervention, and guard state escalation/overwrite edge cases fixed with regression tests.
+
 ## [1.0.12] - 2026-12-24
 
 ### Fixed

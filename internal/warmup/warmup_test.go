@@ -19,8 +19,8 @@ func TestNewAccountGraduatesStagesAndRestrictsKinds(t *testing.T) {
 	if ok {
 		t.Fatal("image allowed in stage 0")
 	}
-	tr.Record(ctx, "acc-new", "chat", now)
-	tr.Record(ctx, "acc-new", "chat", now)
+	tr.Record(ctx, "acc-new", "chat", created, now)
+	tr.Record(ctx, "acc-new", "chat", created, now)
 	ok, stage, _ = tr.Allow(ctx, "acc-new", created, time.Time{}, "embedding", now)
 	if !ok || stage != StageRamping {
 		t.Fatalf("expected ramping+embedding allowed, ok=%v stage=%d", ok, stage)
@@ -29,8 +29,8 @@ func TestNewAccountGraduatesStagesAndRestrictsKinds(t *testing.T) {
 	if ok {
 		t.Fatal("image allowed before promotion")
 	}
-	tr.Record(ctx, "acc-new", "chat", now)
-	tr.Record(ctx, "acc-new", "chat", now)
+	tr.Record(ctx, "acc-new", "chat", created, now)
+	tr.Record(ctx, "acc-new", "chat", created, now)
 	ok, stage, _ = tr.Allow(ctx, "acc-new", created, time.Time{}, "image", now)
 	if !ok || stage != StagePromoted {
 		t.Fatalf("expected promoted+image allowed, ok=%v stage=%d", ok, stage)

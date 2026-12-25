@@ -140,3 +140,23 @@ func TestSessionTouchAndStatusDoNotResetProfile(t *testing.T) {
 		t.Fatalf("profile changed after 429")
 	}
 }
+
+func TestCustomUserAgentDoesNotGetChromeClientHints(t *testing.T) {
+	p := Build("account-ua", time.Now())
+	// Pick a Chrome template explicitly by trying accounts until one matches.
+	for i := 0; i < 20 && p.Browser != "chrome"; i++ {
+		p = Build("account-ua-"+string(rune('a'+i)), time.Now())
+	}
+	req, _ := http.NewRequest(http.MethodPost, "https://example.com", nil)
+	req.Header.Set("User-Agent", "qodercli/1.0.0")
+	p.ApplyHeaders(req)
+	if req.Header.Get("User-Agent") != "qodercli/1.0.0" {
+		t.Fatalf("custom UA overwritten: %q", req.Header.Get("User-Agent"))
+	}
+	if req.Header.Get("sec-ch-ua") != "" || req.Header.Get("sec-ch-ua-platform") != "" || req.Header.Get("sec-fetch-site") != "" || req.Header.Get("Priority") != "" {
+		t.Fatalf("browser profile headers injected under custom UA: %q %q %q %q", req.Header.Get("sec-ch-ua"), req.Header.Get("sec-ch-ua-platform"), req.Header.Get("sec-fetch-site"), req.Header.Get("Priority"))
+	}
+	if p.Browser != "chrome" || p.SecCHUA == "" {
+		t.Fatalf("test did not select a Chrome profile: browser=%q", p.Browser)
+	}
+}

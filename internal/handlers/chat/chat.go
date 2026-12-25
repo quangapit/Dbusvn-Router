@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"bytes"
+	"context"
 	json "dbusvn/router/internal/fastjson"
 	"dbusvn/router/internal/guardrails"
 	"dbusvn/router/internal/handlerutil"
@@ -12,8 +14,6 @@ import (
 	"dbusvn/router/internal/semanticcache"
 	"dbusvn/router/internal/thinking"
 	"dbusvn/router/internal/translator"
-	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -96,20 +96,6 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Pre-filter on raw body bytes: only decode/inspect conversation history
-	// for stalled tool loops when the request actually carries tool calls.
-	// Keeps every non-tool request zero-cost (per §4.A, §4.G).
-	if bytes.Contains(body, []byte(`"tool_calls"`)) || bytes.Contains(body, []byte(`"tool_use"`)) {
-		var msgBody struct {
-			Messages []map[string]any `json:"messages"`
-		}
-		if err := json.Unmarshal(body, &msgBody); err == nil {
-			if h.CheckStalledToolLoopOpenAI(w, msgBody.Messages, reqBody.Model, reqBody.Stream) {
-				return
-			}
-		}
-	}
-
 	sessionID := handlerutil.ExtractSessionID(r)
 	if sessionID == "" {
 		sessionID = claudeSessionIDFromBody(body)
@@ -130,8 +116,26 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// request — and before resolveModel, so a denied model never reaches
 	// connection selection.
 	if !h.enforceModelAccess(w, r, modelName) {
+		h.recordClientReject(r.Context(), http.StatusForbidden, modelName)
 		return
 	}
+	if h.guardClientThrottle(w, r) {
+		return
+	}
+	// Pre-filter on raw body bytes: only decode/inspect conversation history
+	// for stalled tool loops when the request actually carries tool calls.
+	// Keeps every non-tool request zero-cost (per §4.A, §4.G).
+	if bytes.Contains(body, []byte(`"tool_calls"`)) || bytes.Contains(body, []byte(`"tool_use"`)) {
+		var msgBody struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		if err := json.Unmarshal(body, &msgBody); err == nil {
+			if h.CheckStalledToolLoopOpenAI(w, msgBody.Messages, reqBody.Model, reqBody.Stream) {
+				return
+			}
+		}
+	}
+
 	// The end-to-end bound goes on first, so every later stage shares it: a
 	// request parked in a combo fallback or a slow upstream still expires.
 	ctx, cancelDeadline := WithTotalRequestDeadline(ctx, h.totalRequestTimeout(ctx))

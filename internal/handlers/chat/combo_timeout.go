@@ -2,10 +2,13 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
 )
+
+var errComboResponseTimeout = errors.New("combo response timeout")
 
 // comboResponseTimeout serializes timeout expiry with response commitment. A
 // canceled candidate can never write into the next candidate's response. Once
@@ -13,7 +16,7 @@ import (
 type comboResponseTimeout struct {
 	http.ResponseWriter
 	ctx       context.Context
-	cancel    context.CancelFunc
+	cancel    context.CancelCauseFunc
 	mu        sync.Mutex
 	timer     *time.Timer
 	committed bool
@@ -22,7 +25,7 @@ type comboResponseTimeout struct {
 }
 
 func newComboResponseTimeout(ctx context.Context, w http.ResponseWriter, timeout time.Duration) *comboResponseTimeout {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancelCause(ctx)
 	t := &comboResponseTimeout{ResponseWriter: w, ctx: ctx, cancel: cancel, header: make(http.Header)}
 	t.timer = time.AfterFunc(timeout, t.expire)
 	return t
@@ -33,7 +36,7 @@ func (t *comboResponseTimeout) expire() {
 	defer t.mu.Unlock()
 	if !t.committed {
 		t.expired = true
-		t.cancel()
+		t.cancel(errComboResponseTimeout)
 	}
 }
 
@@ -87,7 +90,7 @@ func (t *comboResponseTimeout) finish() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.timer.Stop()
-	t.cancel()
+	t.cancel(context.Canceled)
 	return t.expired
 }
 

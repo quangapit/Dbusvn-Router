@@ -60,7 +60,9 @@ func New(cfg Config) *Scheduler {
 	return &Scheduler{cfg: cfg.defaults(), sessions: make(map[string]sessionBinding), now: time.Now}
 }
 
-func key(provider, sessionID string) string { return provider + "\x00" + sessionID }
+func key(provider, model, sessionID string) string {
+	return provider + "\x00" + model + "\x00" + sessionID
+}
 
 func (s *Scheduler) eligible(a Account) bool {
 	return !a.Disabled && !a.Restricted && !a.Busy && a.Health > 0
@@ -84,41 +86,72 @@ func (s *Scheduler) purgeLocked(now time.Time) {
 	}
 }
 
-// Select returns candidates in preference order. If sessionID is bound to an
-// account, only that account is returned; if it is unavailable the scheduler
-// returns ErrSessionUnavailable rather than leaking the session elsewhere.
-// A new session is bound to the first candidate returned.
-func (s *Scheduler) Select(provider, sessionID string, candidates []Account) ([]Account, error) {
+// Select is the strict form: a bound session only returns its bound account
+// and refuses rather than leaking when that account is unavailable.
+func (s *Scheduler) Select(provider, model, sessionID string, candidates []Account) ([]Account, error) {
+	return s.SelectEx(provider, model, sessionID, candidates, true)
+}
+
+// SelectEx selects candidates. For strict (conversation-bound) providers a
+// bound session never leaks to another account. For ordinary providers the
+// bound account is still first while eligible, but a temporary restriction or
+// failure may fall through to another eligible account instead of failing the
+// whole session.
+func (s *Scheduler) SelectEx(provider, model, sessionID string, candidates []Account, strict bool) ([]Account, error) {
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purgeLocked(now)
 
 	if sessionID != "" {
-		if b, ok := s.sessions[key(provider, sessionID)]; ok {
-			for _, a := range candidates {
-				if a.ID != b.accountID {
-					continue
+		if b, ok := s.sessions[key(provider, model, sessionID)]; ok {
+			var bound *Account
+			for i := range candidates {
+				if candidates[i].ID == b.accountID {
+					bound = &candidates[i]
+					break
 				}
-				if !s.eligible(a) {
-					return nil, ErrSessionUnavailable
-				}
-				b.lastUsed = now
-				s.sessions[key(provider, sessionID)] = b
-				return []Account{a}, nil
 			}
-			return nil, ErrSessionUnavailable
+			if bound != nil && s.eligible(*bound) {
+				b.lastUsed = now
+				s.sessions[key(provider, model, sessionID)] = b
+				if strict {
+					return []Account{*bound}, nil
+				}
+				ordered := eligibleSorted(candidates)
+				// Keep the bound account first, then the rest in normal order.
+				out := make([]Account, 0, len(ordered))
+				for _, a := range ordered {
+					if a.ID == bound.ID {
+						out = append([]Account{a}, out...)
+					} else {
+						out = append(out, a)
+					}
+				}
+				if len(out) > 0 {
+					return out, nil
+				}
+			}
+			if strict {
+				return nil, ErrSessionUnavailable
+			}
+			delete(s.sessions, key(provider, model, sessionID))
 		}
 	}
 
-	eligible := make([]Account, 0, len(candidates))
-	for _, a := range candidates {
-		if s.eligible(a) {
-			eligible = append(eligible, a)
-		}
-	}
+	eligible := eligibleSorted(candidates)
 	if len(eligible) == 0 {
 		return nil, ErrNoAccount
+	}
+	return eligible, nil
+}
+
+func eligibleSorted(candidates []Account) []Account {
+	eligible := make([]Account, 0, len(candidates))
+	for _, a := range candidates {
+		if !a.Disabled && !a.Restricted && !a.Busy && a.Health > 0 {
+			eligible = append(eligible, a)
+		}
 	}
 	sort.SliceStable(eligible, func(i, j int) bool {
 		a, b := eligible[i], eligible[j]
@@ -139,48 +172,48 @@ func (s *Scheduler) Select(provider, sessionID string, candidates []Account) ([]
 		}
 		return false
 	})
-	return eligible, nil
+	return eligible
 }
 
 // BindSession pins a session to the account that actually served a request.
-func (s *Scheduler) BindSession(provider, sessionID, accountID string) {
+func (s *Scheduler) BindSession(provider, model, sessionID, accountID string) {
 	if sessionID == "" || accountID == "" {
 		return
 	}
 	s.mu.Lock()
-	s.sessions[key(provider, sessionID)] = sessionBinding{accountID: accountID, lastUsed: s.now()}
+	s.sessions[key(provider, model, sessionID)] = sessionBinding{accountID: accountID, lastUsed: s.now()}
 	s.mu.Unlock()
 }
 
 // ClearSession drops a session binding so the next request selects anew.
-func (s *Scheduler) ClearSession(provider, sessionID string) {
+func (s *Scheduler) ClearSession(provider, model, sessionID string) {
 	if sessionID == "" {
 		return
 	}
 	s.mu.Lock()
-	delete(s.sessions, key(provider, sessionID))
+	delete(s.sessions, key(provider, model, sessionID))
 	s.mu.Unlock()
 }
 
 // BoundAccount reports the account a session currently holds, if any.
-func (s *Scheduler) BoundAccount(provider, sessionID string) string {
+func (s *Scheduler) BoundAccount(provider, model, sessionID string) string {
 	if sessionID == "" {
 		return ""
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sessions[key(provider, sessionID)].accountID
+	return s.sessions[key(provider, model, sessionID)].accountID
 }
 
 // TouchSession refreshes the session's idle stamp after a successful request.
-func (s *Scheduler) TouchSession(provider, sessionID, accountID string) {
+func (s *Scheduler) TouchSession(provider, model, sessionID, accountID string) {
 	if sessionID == "" {
 		return
 	}
 	s.mu.Lock()
-	if b, ok := s.sessions[key(provider, sessionID)]; ok && (accountID == "" || b.accountID == accountID) {
+	if b, ok := s.sessions[key(provider, model, sessionID)]; ok && (accountID == "" || b.accountID == accountID) {
 		b.lastUsed = s.now()
-		s.sessions[key(provider, sessionID)] = b
+		s.sessions[key(provider, model, sessionID)] = b
 	}
 	s.mu.Unlock()
 }

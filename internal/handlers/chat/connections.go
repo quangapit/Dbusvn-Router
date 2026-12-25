@@ -180,6 +180,25 @@ func (h *ChatHandler) selectConnection(ctx context.Context, provider string, con
 		if len(connections) == 0 {
 			return nil, nil, fmt.Errorf("no connection assigned to model %s for provider %s under strict assignment", model, provider)
 		}
+		if h.Guard != nil && !isProbe {
+			filtered := make([]*models.ProviderConnection, 0, len(connections))
+			for _, c := range connections {
+				if c == nil {
+					continue
+				}
+				if guardableAccountID(c.ID) == "" {
+					filtered = append(filtered, c)
+					continue
+				}
+				if ok, _ := h.Guard.Eligible(ctx, c.ID); ok {
+					filtered = append(filtered, c)
+				}
+			}
+			if len(filtered) == 0 {
+				return nil, nil, guardUnavailableError("all connections guarded for provider " + provider)
+			}
+			connections = filtered
+		}
 
 		// A codex account only serves the models it was granted. The pin is
 		// read before the rotation so a full strategy sweep cannot land on an
@@ -465,6 +484,7 @@ func (h *ChatHandler) selectConnection(ctx context.Context, provider string, con
 	}
 	connData.AuthType = conn.AuthType
 	connData.ConnectionID = conn.ID
+	connData.AccountCreatedAt = parseConnTime(conn.CreatedAt)
 	if connData.Provider == "" {
 		connData.Provider = provider
 	}
@@ -497,6 +517,16 @@ func (h *ChatHandler) selectConnection(ctx context.Context, provider string, con
 	// connection, so a stored connection carrying its own key went out
 	// directly — the assignment the dashboard shows was never dialled.
 	h.applyProviderProxyPool(ctx, &connData, provider, excludePools...)
+	if h.Warmup != nil && conn != nil && !isProbe {
+		if ok, _, err := h.Warmup.Allow(ctx, conn.ID, parseConnTime(conn.CreatedAt), parseConnTimePtr(conn.LastUsedAt), warmupKind(serviceKind), time.Now().UTC()); err == nil && !ok {
+			return nil, nil, guardUnavailableError("account warmup restriction for provider " + provider)
+		}
+	}
+	if h.Guard != nil && conn != nil && !isProbe {
+		if ok, dec := h.Guard.Eligible(ctx, conn.ID); !ok {
+			return nil, nil, guardUnavailableError("account guarded: " + dec.Reason)
+		}
+	}
 
 	return conn, &connData, nil
 }

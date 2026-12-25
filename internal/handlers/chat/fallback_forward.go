@@ -805,7 +805,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) (retErr e
 		}
 		attemptStarted := time.Now()
 		defer func() {
-			h.finishAccountAttempt(ctx, connData, provider, connectionID, sessionID, endpointKind(endpoint), retErr, attemptStarted)
+			h.finishAccountAttempt(ctx, connData, provider, model, connectionID, sessionID, endpointKind(endpoint), retErr, attemptStarted)
 		}()
 	}
 

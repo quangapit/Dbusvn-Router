@@ -28,6 +28,9 @@ type UpstreamError struct {
 	// where the response is still in hand, so this is the only chance to keep
 	// them.
 	Header http.Header
+	// GuardScope carries the accountguard scope (account/egress/client/tool)
+	// for callers that must not apply account locks to egress/tool failures.
+	GuardScope string
 	// Local marks a refusal this gateway produced itself, before the upstream
 	// was dialed (admission control: a full per-connection queue). Downstream
 	// failover must not cool an account over it — the credential was never
@@ -317,6 +320,8 @@ func unwrapHTTPTransport(rt http.RoundTripper) *http.Transport {
 			rt = t.Base
 		case connectBudgetTransport:
 			rt = t.base
+		case interface{ Unwrap() http.RoundTripper }:
+			rt = t.Unwrap()
 		default:
 			return nil
 		}
@@ -406,8 +411,18 @@ func forbidsDirectReplay(client *http.Client) bool {
 	if client == nil {
 		return false
 	}
-	marker, ok := client.Transport.(directReplayForbidder)
-	return ok && marker.forbidsDirectReplay()
+	var rt http.RoundTripper = client.Transport
+	for rt != nil {
+		if marker, ok := rt.(directReplayForbidder); ok && marker.forbidsDirectReplay() {
+			return true
+		}
+		unwrapper, ok := rt.(interface{ Unwrap() http.RoundTripper })
+		if !ok {
+			return false
+		}
+		rt = unwrapper.Unwrap()
+	}
+	return false
 }
 
 // ForbidsDirectReplay reports whether client was marked to refuse the direct

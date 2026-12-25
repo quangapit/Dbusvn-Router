@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"dbusvn/router/internal/accountguard"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"maps"
@@ -323,6 +324,11 @@ func (h *ChatHandler) skipClassifiedEmptyContent(ctx context.Context, excludeIDs
 }
 
 func (h *ChatHandler) comboLockRetryable(ctx context.Context, excludeIDs *[]string, connID, provider, model string, ue *upstreamError) {
+	if ue != nil && (ue.GuardScope == string(accountguard.ScopeEgress) || ue.GuardScope == string(accountguard.ScopeClient) || ue.GuardScope == string(accountguard.ScopeTool)) {
+		*excludeIDs = append(*excludeIDs, connID)
+		log.Warn("combo", "guard-scoped failure, not locking account", "provider", provider, "model", model, "conn", connID, "scope", ue.GuardScope)
+		return
+	}
 	if h.quarantineAntigravityTOS(ctx, provider, connID, ue) {
 		*excludeIDs = append(*excludeIDs, connID)
 		return

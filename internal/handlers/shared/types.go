@@ -27,18 +27,19 @@ type ModelInfo struct {
 
 // ConnectionData holds parsed fields from the providerConnections.data JSON blob.
 type ConnectionData struct {
-	APIKey                 string `json:"apiKey"`
-	AccessToken            string `json:"accessToken"`
-	AuthType               string `json:"authType"`
-	BaseURL                string `json:"baseUrl,omitempty"`
-	ConnectionID           string `json:"-"`
-	SessionID              string `json:"-"`
-	ProxyPoolID            string `json:"proxyPoolId,omitempty"`
-	ConnectionProxyEnabled bool   `json:"connectionProxyEnabled,omitempty"`
-	ConnectionProxyURL     string `json:"connectionProxyUrl,omitempty"`
-	ConnectionNoProxy      string `json:"connectionNoProxy,omitempty"`
-	StrictProxy            bool   `json:"strictProxy,omitempty"`
-	AllowPrivateNetworking bool   `json:"allowPrivateNetworking,omitempty"`
+	APIKey                 string    `json:"apiKey"`
+	AccessToken            string    `json:"accessToken"`
+	AuthType               string    `json:"authType"`
+	BaseURL                string    `json:"baseUrl,omitempty"`
+	ConnectionID           string    `json:"-"`
+	SessionID              string    `json:"-"`
+	AccountCreatedAt       time.Time `json:"-"`
+	ProxyPoolID            string    `json:"proxyPoolId,omitempty"`
+	ConnectionProxyEnabled bool      `json:"connectionProxyEnabled,omitempty"`
+	ConnectionProxyURL     string    `json:"connectionProxyUrl,omitempty"`
+	ConnectionNoProxy      string    `json:"connectionNoProxy,omitempty"`
+	StrictProxy            bool      `json:"strictProxy,omitempty"`
+	AllowPrivateNetworking bool      `json:"allowPrivateNetworking,omitempty"`
 	// IgnoreRateLimit mirrors data.ignoreRateLimit: keep serving this
 	// connection while its account-scoped rate-limit cooldown is active.
 	IgnoreRateLimit      bool           `json:"ignoreRateLimit,omitempty"`

@@ -118,5 +118,11 @@ func CreateTables(database *sql.DB) error {
 	if err := db.EnsureAgentSessionTables(database); err != nil {
 		return fmt.Errorf("create agent session tables: %w", err)
 	}
+	if err := db.EnsureClientSessionTables(database); err != nil {
+		return fmt.Errorf("create client session tables: %w", err)
+	}
+	if err := db.EnsureGuardTables(database); err != nil {
+		return fmt.Errorf("create guard tables: %w", err)
+	}
 	return db.EnsureAdditiveColumns(database)
 }

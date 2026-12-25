@@ -202,6 +202,9 @@ func schemaPostgresWithSeed(ctx context.Context, db *sql.DB, seed bool) error {
 	if err := ensureClientSessionTablesPG(ctx, db); err != nil {
 		return err
 	}
+	if err := ensureGuardTablesPG(ctx, db); err != nil {
+		return err
+	}
 	for _, c := range postgresAdditiveColumns {
 		exists, err := pgTableExists(ctx, db, c.table)
 		if err != nil {

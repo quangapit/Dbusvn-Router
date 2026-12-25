@@ -48,12 +48,14 @@ type State struct {
 	Day           string
 	StartedAt     time.Time
 	PromotedAt    time.Time
+	LastUsedAt    time.Time
 }
 
 type Tracker struct {
 	cfg   Config
 	db    *sql.DB
 	mu    sync.Mutex
+	opMu  sync.Mutex
 	cache map[string]State
 }
 
@@ -108,13 +110,14 @@ func (t *Tracker) load(ctx context.Context, accountID string, now time.Time) (St
 		return st, nil
 	}
 	if t.db != nil {
-		var started, promoted, day string
+		var started, promoted, lastUsed, day string
 		var stage, today int
-		err := t.db.QueryRowContext(ctx, `SELECT stage, requests_today, day, started_at, promoted_at FROM account_warmup WHERE account_id = ?`, accountID).Scan(&stage, &today, &day, &started, &promoted)
+		err := t.db.QueryRowContext(ctx, `SELECT stage, requests_today, day, started_at, promoted_at, last_used_at FROM account_warmup WHERE account_id = ?`, accountID).Scan(&stage, &today, &day, &started, &promoted, &lastUsed)
 		if err == nil {
 			st = State{AccountID: accountID, Stage: stage, RequestsToday: today, Day: day}
 			st.StartedAt, _ = time.Parse(time.RFC3339, started)
 			st.PromotedAt, _ = time.Parse(time.RFC3339, promoted)
+			st.LastUsedAt, _ = time.Parse(time.RFC3339, lastUsed)
 			t.mu.Lock()
 			t.cache[key] = st
 			t.mu.Unlock()
@@ -139,16 +142,22 @@ func (t *Tracker) persist(ctx context.Context, st State, now time.Time) error {
 	if !st.PromotedAt.IsZero() {
 		promoted = st.PromotedAt.UTC().Format(time.RFC3339)
 	}
+	lastUsed := ""
+	if !st.LastUsedAt.IsZero() {
+		lastUsed = st.LastUsedAt.UTC().Format(time.RFC3339)
+	}
 	_, err := t.db.ExecContext(ctx, `
-INSERT INTO account_warmup(account_id, stage, requests_today, day, started_at, promoted_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO account_warmup(account_id, stage, requests_today, day, started_at, promoted_at, last_used_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(account_id) DO UPDATE SET
   stage = excluded.stage,
   requests_today = excluded.requests_today,
   day = excluded.day,
+  started_at = excluded.started_at,
   promoted_at = excluded.promoted_at,
+  last_used_at = excluded.last_used_at,
   updated_at = excluded.updated_at`,
-		st.AccountID, st.Stage, st.RequestsToday, st.Day, started.UTC().Format(time.RFC3339), promoted, now.UTC().Format(time.RFC3339))
+		st.AccountID, st.Stage, st.RequestsToday, st.Day, started.UTC().Format(time.RFC3339), promoted, lastUsed, now.UTC().Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("warmup save %s: %w", st.AccountID, err)
 	}
@@ -161,6 +170,25 @@ func (t *Tracker) ensure(ctx context.Context, accountID string, createdAt, lastU
 		if st.Day != dayKey(now) {
 			st.Day = dayKey(now)
 			st.RequestsToday = 0
+		}
+		last := st.LastUsedAt
+		if last.IsZero() {
+			last = lastUsedAt
+		}
+		// A previously promoted account that sat idle past the reset window
+		// re-enters warmup. LastUsedAt lives in account_warmup and is stamped
+		// on Record, not on the rotation-only providerConnections column.
+		if st.Stage == StagePromoted && !last.IsZero() && now.Sub(last) > t.cfg.IdleReset {
+			st.Stage = StageNew
+			st.RequestsToday = 0
+			st.StartedAt = now
+			st.PromotedAt = time.Time{}
+			st.Day = dayKey(now)
+			st.LastUsedAt = last
+			t.mu.Lock()
+			t.cache[accountID] = st
+			t.mu.Unlock()
+			_ = t.persist(ctx, st, now)
 		}
 		return st, nil
 	}
@@ -175,7 +203,7 @@ func (t *Tracker) ensure(ctx context.Context, accountID string, createdAt, lastU
 	} else if !lastUsedAt.IsZero() && now.Sub(lastUsedAt) > t.cfg.IdleReset {
 		stage = StageNew
 	}
-	st = State{AccountID: accountID, Stage: stage, RequestsToday: 0, Day: dayKey(now), StartedAt: now}
+	st = State{AccountID: accountID, Stage: stage, RequestsToday: 0, Day: dayKey(now), StartedAt: now, LastUsedAt: lastUsedAt}
 	if stage == StagePromoted {
 		st.PromotedAt = now
 	}
@@ -193,6 +221,8 @@ func (t *Tracker) Allow(ctx context.Context, accountID string, createdAt, lastUs
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
+	t.opMu.Lock()
+	defer t.opMu.Unlock()
 	st, err := t.ensure(ctx, accountID, createdAt, lastUsedAt, now)
 	if err != nil {
 		return true, StagePromoted, err
@@ -209,20 +239,23 @@ func (t *Tracker) Allow(ctx context.Context, accountID string, createdAt, lastUs
 
 // Record counts a completed request and promotes the account when the daily
 // threshold is reached.
-func (t *Tracker) Record(ctx context.Context, accountID, kind string, now time.Time) (int, error) {
+func (t *Tracker) Record(ctx context.Context, accountID, kind string, createdAt, now time.Time) (int, error) {
 	if accountID == "" {
 		return StagePromoted, nil
 	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	st, err := t.ensure(ctx, accountID, time.Time{}, time.Time{}, now)
+	t.opMu.Lock()
+	defer t.opMu.Unlock()
+	st, err := t.ensure(ctx, accountID, createdAt, time.Time{}, now)
 	if err == nil {
 		if st.Day != dayKey(now) {
 			st.Day = dayKey(now)
 			st.RequestsToday = 0
 		}
 		st.RequestsToday++
+		st.LastUsedAt = now
 		if st.Stage == StageNew && st.RequestsToday >= t.cfg.Stage1Requests {
 			st.Stage = StageRamping
 		}

@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"context"
+	"dbusvn/router/internal/accountguard"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -443,6 +444,12 @@ func (h *ChatHandler) handleAccountFallback(
 		// A structured Antigravity ToS verdict applies to the account, not a model.
 		// Do not persist the upstream body: it may contain an appeal token.
 		if errors.As(lastErr, &ue) && h.quarantineAntigravityTOS(ctx, provider, connObj.ID, ue) {
+			excludeIDs = append(excludeIDs, connObj.ID)
+			continue
+		}
+		if errors.As(lastErr, &ue) && (ue.GuardScope == string(accountguard.ScopeEgress) || ue.GuardScope == string(accountguard.ScopeClient) || ue.GuardScope == string(accountguard.ScopeTool)) {
+			log.Warn("fallback", "guard-scoped failure, not locking account",
+				"conn", connObj.ID, "provider", provider, "model", model, "scope", ue.GuardScope)
 			excludeIDs = append(excludeIDs, connObj.ID)
 			continue
 		}
