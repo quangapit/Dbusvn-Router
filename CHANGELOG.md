@@ -2,6 +2,17 @@
 
 All notable changes to Dbusvn Router are documented in this file.
 
+## [1.0.14] - 2026-12-26
+
+### Fixed
+- Connection test no longer borrows an unrelated active proxy pool. A connection
+  with no proxy of its own is probed direct, exactly like the chat pipeline
+  (`resolveProviderProxyPoolIDFrom` only uses a pool the provider strategy
+  names). Borrowing made "Test connection" run through an egress production
+  never uses, which surfaced unrelated upstream refusals (for example
+  `Too many requests ... bad_response_status_code`) as if they belonged to the
+  key, and made a connection with no proxy look like it had one.
+
 ## [1.0.13] - 2026-12-25
 
 ### Added

@@ -1,9 +1,9 @@
 {
-  "latestVersion": "1.0.13",
+  "latestVersion": "1.0.14",
   "downloadUrl": "",
   "downloadUrls": {
     "linux_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-linux-amd64",
     "windows_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-windows-amd64.exe"
   },
-  "releaseNotes": "Dbusvn Router 1.0.13 ? per-account client profiles, sticky egress, pacing, warm-up, health-aware scheduler and anti-scan account/tool protection."
+  "releaseNotes": "Dbusvn Router 1.0.14 ? connection test no longer borrows an unrelated active proxy pool, so a key with no proxy assigned is tested direct instead of through an egress production never uses."
 }

@@ -85,21 +85,12 @@ func (h *DashboardHandler) testSingleConnection(ctx context.Context, conn *model
 	if data.AllowPrivateNetworking {
 		ctx = proxy.WithAllowPrivateNetworking(ctx)
 	}
-	client, proxyURL, borrowedProxy := h.probeHTTPClient(conn.Provider, data, raw)
-	var borrowedProxyErr error
+	client, proxyURL := h.probeHTTPClient(data, raw)
 	if proxyURL != "" {
 		if err := probeProxyURL(ctx, proxyURL); err != nil {
-			if !borrowedProxy {
-				// An explicitly configured proxy keeps its hard fail: the
-				// operator pinned that egress, so a dead one must surface.
-				return probeOutcome{message: err.Error()}
-			}
-			// A borrowed proxy that fails its pre-check falls back to
-			// direct (dbusvn-router pro.5): the pool is a convenience for the
-			// test, never a binding on the connection, so a down pool must
-			// not mark the connection broken. The failure still rides along
-			// so the operator learns the probe left the host's own IP.
-			client, borrowedProxyErr = nil, err
+			// A configured proxy keeps its hard fail: the operator pinned that
+			// egress, so a dead one must surface instead of testing direct.
+			return probeOutcome{message: err.Error()}
 		}
 	}
 
@@ -109,21 +100,13 @@ func (h *DashboardHandler) testSingleConnection(ctx context.Context, conn *model
 	} else {
 		out = h.probeOAuthConnection(ctx, conn, data, client)
 	}
-	if out.valid && borrowedProxyErr != nil {
-		out.message += borrowedProxyErr.Error() + borrowedProxyWarning
-	}
 	return out
 }
-
-// borrowedProxyWarning suffixes a successful probe that ran direct because
-// the borrowed pool failed its pre-check.
-const borrowedProxyWarning = " (tested directly without a proxy)"
 
 // probeHTTPClient resolves the connection's proxy the way the chat pipeline
 // does (proxy pool first, then the legacy per-connection proxy fields) and
 // returns the client a probe should dial with plus the proxy URL when it is a
-// plain HTTP proxy worth pre-checking. The third value reports the proxy was
-// borrowed from an active pool rather than configured on the connection.
+// plain HTTP proxy worth pre-checking.
 //
 // A relay pool (vercel/cloudflare/deno) is not dialed as an HTTP proxy, so it
 // gets a client that points at the relay host and carries the provider in
@@ -131,10 +114,11 @@ const borrowedProxyWarning = " (tested directly without a proxy)"
 // previously returned nil here, which made every "Test Connection" on a
 // relayed connection run straight at the provider from the host's own IP.
 //
-// A connection with no proxy of its own borrows one from the active standard
-// pools when it is tested (dbusvn-router pro.5), so the probe proves the egress
-// production traffic will actually use instead of the host's own IP.
-func (h *DashboardHandler) probeHTTPClient(provider string, data connectionProbeData, raw map[string]any) (*http.Client, string, bool) {
+// A connection with no proxy of its own probes direct, exactly like the chat
+// pipeline: resolveProviderProxyPoolIDFrom only uses a pool the provider
+// strategy names, so borrowing an unrelated active pool made the test prove an
+// egress production never uses.
+func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[string]any) (*http.Client, string) {
 	poolID := psdStr(data.ProviderSpecificData, "proxyPoolId")
 	if poolID == "" {
 		poolID = psdStr(raw, "proxyPoolId")
@@ -164,19 +148,16 @@ func (h *DashboardHandler) probeHTTPClient(provider string, data connectionProbe
 		}
 	}
 	if proxyURLStr == "" {
-		if poolURL := borrowedProbePoolURL(h.Repo, provider); poolURL != "" {
-			return newProbeProxyClient(poolURL), poolURL, true
-		}
-		return nil, "", false
+		return nil, ""
 	}
 	if edgeRelay {
-		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw)), "", false
+		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw)), ""
 	}
 
 	if _, err := url.Parse(proxyURLStr); err != nil {
-		return nil, "", false
+		return nil, ""
 	}
-	return newProbeProxyClient(proxyURLStr), proxyURLStr, false
+	return newProbeProxyClient(proxyURLStr), proxyURLStr
 }
 
 // newProbeProxyClient builds the client a probe dials a plain HTTP (or SOCKS)
@@ -186,29 +167,6 @@ func newProbeProxyClient(proxyURLStr string) *http.Client {
 		Transport: proxy.NewSafeTransportForProxy(proxyURLStr),
 		Timeout:   connectionProbeTimeout,
 	}
-}
-
-// borrowedProbePoolURL picks the proxy a connection test with no proxy of its
-// own borrows from the active pools (dbusvn-router pro.5).
-//
-// Edge-relay pools are skipped: a relay answers ordinary HTTPS requests
-// instead of CONNECT tunnels, so it cannot serve a provider probe.
-// Local-by-design providers are skipped too — their probe targets the
-// operator's own machine, which an external egress must never reach.
-func borrowedProbePoolURL(repo *db.Repo, provider string) string {
-	if repo == nil || providers.IsLocalByDesign(provider) {
-		return ""
-	}
-	for _, id := range repo.ActivePoolIDs() {
-		pool, err := repo.GetProxyPool(id)
-		if err != nil || pool == nil || pool.IsEdgeRelay() {
-			continue
-		}
-		if u := pool.NextURL(); u != "" {
-			return u
-		}
-	}
-	return ""
 }
 
 // probeUpstreamURL is the provider endpoint a probe should be aimed at, from
