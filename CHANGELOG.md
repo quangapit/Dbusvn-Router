@@ -2,6 +2,11 @@
 
 All notable changes to Dbusvn Router are documented in this file.
 
+## [1.0.15] - 2026-12-27
+
+### Added
+- Automatic Test Connection for connections currently showing an error. A background worker scans every provider: active connections with a visible error (lastError, testStatus error/failed, status error, rateLimitedUntil, modelLock_*, backoffLevel or errorCode) are probed 45 seconds after the error; clean and disabled connections are never probed. A passing probe clears the error markers and cooldown fields, while a failed probe retries with gradual backoff (45s, then 2m, 5m, 15m). `Provider test not supported` is not retried, and a newer error resets the delay to 45 seconds.
+
 ## [1.0.14] - 2026-12-26
 
 ### Fixed

@@ -1,9 +1,9 @@
 {
-  "latestVersion": "1.0.14",
+  "latestVersion": "1.0.15",
   "downloadUrl": "",
   "downloadUrls": {
     "linux_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-linux-amd64",
     "windows_amd64": "https://github.com/quangapit/Dbusvn-Router/releases/latest/download/dbusvn-router-windows-amd64.exe"
   },
-  "releaseNotes": "Dbusvn Router 1.0.14 ? connection test no longer borrows an unrelated active proxy pool, so a key with no proxy assigned is tested direct instead of through an egress production never uses."
+  "releaseNotes": "Dbusvn Router 1.0.15 ? automatic Test Connection for erroring provider connections: active connections showing an error are re-tested 45 seconds after the error with gradual backoff, and recover once a test passes."
 }
