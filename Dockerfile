@@ -47,7 +47,6 @@ LABEL org.opencontainers.image.title="Dbusvn Router" \
 RUN apk add --no-cache ca-certificates tzdata wget \
     && mkdir -p /data
 ENV DATA_DIR=/data PORT=20130
-VOLUME ["/data"]
 COPY --from=builder /app/dbusvn-router /usr/local/bin/dbusvn-router
 EXPOSE 20130
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
