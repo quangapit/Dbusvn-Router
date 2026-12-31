@@ -5,7 +5,7 @@
 # floating to whatever golang tag happens to be current.
 # It must stay ABOVE the first FROM: BuildKit only expands global args
 # (declared before any FROM) in image references.
-ARG GO_VERSION
+ARG GO_VERSION=1.27.5
 
 # Stage 1: Build Frontend SPA
 # Build on BUILDPLATFORM (native host architecture) to avoid emulating Bun under QEMU.
