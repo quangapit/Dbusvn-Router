@@ -73,16 +73,18 @@ On Windows, download `dbusvn-router-windows-amd64.exe` from [Releases](https://g
 ### 3. Docker (reference)
 
 ```bash
-# Build and start from this repository (uses docker-compose.yml)
-make docker
+# Pull the published image (GHCR)
+docker pull ghcr.io/quangapit/dbusvn-router:latest
 
-# Or run a locally built/published image when available:
 docker run -d --name dbusvn-router \
   -p 20130:20130 \
   -v dbusvn-data:/data \
   -e DATA_DIR=/data \
   -e INITIAL_PASSWORD="your-strong-password" \
-  dbusvn-router:latest
+  ghcr.io/quangapit/dbusvn-router:latest
+
+# Or build and start from this repository (uses docker-compose.yml)
+make docker
 ```
 
 ### Start and manage

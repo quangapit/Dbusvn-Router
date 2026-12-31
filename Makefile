@@ -416,7 +416,7 @@ docker:
 
 ## docker-build — build Docker image only
 docker-build:
-	docker build --build-arg GO_VERSION=$(GO_VERSION) -t $(BINARY_NAME) .
+	docker build --build-arg GO_VERSION=$(GO_VERSION) --build-arg VERSION=$(VERSION) -t $(BINARY_NAME):$(VERSION) -t $(BINARY_NAME):latest .
 
 
 ## wiki-build — generate the project page + wiki into _site/

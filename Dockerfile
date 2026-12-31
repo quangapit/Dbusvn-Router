@@ -41,7 +41,17 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Stage 3: Minimal runtime image for target platform
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata
+ARG VERSION
+LABEL org.opencontainers.image.title="Dbusvn Router" \
+      org.opencontainers.image.source="https://github.com/quangapit/Dbusvn-Router" \
+      org.opencontainers.image.description="Dbusvn Router AI gateway" \
+      org.opencontainers.image.version="${VERSION}"
+RUN apk add --no-cache ca-certificates tzdata wget \
+    && mkdir -p /data
+ENV DATA_DIR=/data PORT=20130
+VOLUME ["/data"]
 COPY --from=builder /app/dbusvn-router /usr/local/bin/dbusvn-router
 EXPOSE 20130
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD wget -qO- "http://127.0.0.1:${PORT:-20130}/health" >/dev/null 2>&1 || exit 1
 ENTRYPOINT ["dbusvn-router"]
